@@ -99,3 +99,24 @@ a key-shaped string, and the history must stay free of anything that looks like 
 - **Denying `Read(.env.*)` in `.claude/settings.json`**, the first draft of the permissions. It
   also blocks `.env.example`, which the assistant needs to read. Listed the real secret files
   (`.env`, `.env.local`, `.env.*.local`, `.env.development`, `.env.production`) instead.
+
+## PA#3 — Person A (agent) — 5 December 2026
+
+Tool: Claude Code (Claude Opus 5.5). Part: the agent loop and its three limits
+(`src/server/agent/loop.ts`, `tests/agent-limits.test.ts`).
+
+- **Tests first.** The twelve fake-model tests were written and run red (the module did not
+  exist) before the loop was written. No network, no key: the model is a scripted object, and
+  the 90-second limit runs on Vitest fake timers.
+- **Changed - the loop stopped one turn too early.** The first version ended the run as soon as
+  the 12th tool call had run, so a model that used exactly 12 calls could never hand in its
+  draft. The brief limits tool calls, not drafts. Changed it to stop only when the model asks
+  for a 13th call; the 13th is never run.
+- **Rejected - limits as options.** Passing `limits` into `runAgent` would make the tests easy
+  to write, but any caller could then raise them. They are a frozen constant
+  (`AGENT_LIMITS`), and a test checks both the values and that the object is frozen.
+- **Proof the tests can fail.** Raised the limits to 13 calls, 3 repair rounds and 120 s in a
+  scratch copy: 7 of the 12 tests failed (every limit test). Restored the file; all pass.
+- **Open question:** whether the final schema-and-validator check in code counts as a tool call
+  for `eval.mjs`'s `TOOL_COUNT_MISMATCH`. Today it does not count. To revisit when we have
+  `travel-eval/README.md`.

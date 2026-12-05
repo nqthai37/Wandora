@@ -1,0 +1,173 @@
+import "server-only";
+
+/**
+ * The agent loop and its three limits (brief, section 3). The limits are
+ * constants, not options: no caller, request or model output can raise them.
+ * The loop never saves or shares anything; only the user's Save does that.
+ */
+export const AGENT_LIMITS = Object.freeze({
+  maxRepairRounds: 2,
+  maxToolCalls: 12,
+  timeoutMs: 90_000,
+});
+
+/** Who is asking. Taken from the signed session, never from the model. */
+export type Session = { userId: string; groupId: string | null };
+
+export type ToolCall = { name: string; args: unknown };
+
+export type ModelTurn =
+  { kind: "tools"; calls: ToolCall[] } | { kind: "draft"; draft: unknown };
+
+export type ModelMessage =
+  | { role: "request"; content: unknown }
+  | { role: "model"; turn: ModelTurn }
+  | { role: "tool"; name: string; ok: boolean; content: unknown }
+  | { role: "repair"; violations: Violation[] };
+
+export interface ModelClient {
+  next(messages: ModelMessage[], signal: AbortSignal): Promise<ModelTurn>;
+}
+
+/** Runs one tool with the session's user and group. Throws to refuse a call. */
+export type ToolRunner = (
+  call: ToolCall,
+  session: Session,
+  signal: AbortSignal,
+) => Promise<unknown>;
+
+export type Violation = { rule: string; detail: string };
+
+/** Schema check, then the validator. Runs in code, not as a model tool call. */
+export type DraftCheck = (
+  draft: unknown,
+  session: Session,
+) => Promise<{ ok: boolean; violations: Violation[] }>;
+
+export type LimitName = "tool-calls" | "repair-rounds" | "time";
+
+export type AgentResult = {
+  status: "done" | "limit";
+  limit: LimitName | null;
+  /** Shown in red by the screen. Null only when the draft passed. */
+  warning: string | null;
+  draft: unknown | null;
+  violations: Violation[];
+  toolCalls: number;
+  repairRounds: number;
+  elapsedMs: number;
+  /** Always false: the agent never shares. Save is a separate request. */
+  shared: false;
+};
+
+const warnings: Record<LimitName, string> = {
+  "tool-calls": `The agent stopped after ${AGENT_LIMITS.maxToolCalls} tool calls.`,
+  "repair-rounds": `The agent stopped after ${AGENT_LIMITS.maxRepairRounds} repair rounds and the plan still breaks a rule.`,
+  time: `The agent stopped after ${AGENT_LIMITS.timeoutMs / 1000} seconds.`,
+};
+const notShared =
+  " This is the best draft so far. It has not been shared: review it, fix it, and press Save.";
+
+class TimeUp extends Error {}
+
+export async function runAgent(input: {
+  model: ModelClient;
+  runTool: ToolRunner;
+  checkDraft: DraftCheck;
+  session: Session;
+  request: unknown;
+}): Promise<AgentResult> {
+  const { model, runTool, checkDraft, session } = input;
+  const started = Date.now();
+  const controller = new AbortController();
+  let rejectOnTimeout: (error: TimeUp) => void = () => {};
+  const timeUp = new Promise<never>((_, reject) => {
+    rejectOnTimeout = reject;
+  });
+  timeUp.catch(() => {}); // handled by each race below
+  const timer = setTimeout(() => {
+    controller.abort();
+    rejectOnTimeout(new TimeUp());
+  }, AGENT_LIMITS.timeoutMs);
+  const race = <T>(work: Promise<T>) => Promise.race([work, timeUp]);
+
+  const messages: ModelMessage[] = [
+    { role: "request", content: input.request },
+  ];
+  let toolCalls = 0;
+  let drafts = 0;
+  let best: { draft: unknown; violations: Violation[] } | null = null;
+
+  const finish = (
+    limit: LimitName | null,
+    passed?: { draft: unknown },
+  ): AgentResult => {
+    clearTimeout(timer);
+    return {
+      status: limit ? "limit" : "done",
+      limit,
+      warning: limit ? warnings[limit] + notShared : null,
+      draft: passed ? passed.draft : (best?.draft ?? null),
+      violations: passed ? [] : (best?.violations ?? []),
+      toolCalls,
+      repairRounds: Math.max(0, drafts - 1),
+      elapsedMs: Date.now() - started,
+      shared: false,
+    };
+  };
+
+  try {
+    for (;;) {
+      const turn = await race(model.next([...messages], controller.signal));
+      messages.push({ role: "model", turn });
+
+      if (turn.kind === "tools") {
+        for (const call of turn.calls) {
+          if (toolCalls >= AGENT_LIMITS.maxToolCalls)
+            return finish("tool-calls");
+          toolCalls += 1;
+          try {
+            const content = await race(
+              runTool(call, session, controller.signal),
+            );
+            messages.push({ role: "tool", name: call.name, ok: true, content });
+          } catch (error) {
+            if (error instanceof TimeUp) throw error;
+            messages.push({
+              role: "tool",
+              name: call.name,
+              ok: false,
+              content: "The backend refused this call.",
+            });
+          }
+        }
+        // After call 12 the model may still hand in a draft; a 13th call stops it.
+        continue;
+      }
+
+      drafts += 1;
+      let checked: { ok: boolean; violations: Violation[] };
+      try {
+        checked = await race(checkDraft(turn.draft, session));
+      } catch (error) {
+        if (error instanceof TimeUp) throw error;
+        checked = {
+          ok: false,
+          violations: [
+            { rule: "schema", detail: "The draft is not a valid plan." },
+          ],
+        };
+      }
+      if (checked.ok) return finish(null, { draft: turn.draft });
+      if (!best || checked.violations.length < best.violations.length) {
+        best = { draft: turn.draft, violations: checked.violations };
+      }
+      if (drafts > AGENT_LIMITS.maxRepairRounds) return finish("repair-rounds");
+      messages.push({ role: "repair", violations: checked.violations });
+    }
+  } catch (error) {
+    if (error instanceof TimeUp) return finish("time");
+    clearTimeout(timer);
+    throw error;
+  }
+}
