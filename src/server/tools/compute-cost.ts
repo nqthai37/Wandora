@@ -7,16 +7,9 @@ import "server-only";
  * price or total in its arguments is ignored.
  */
 
-/** A refused tool call. `pointer` names the field, so the model can repair it. */
-export class ToolArgumentError extends Error {
-  constructor(
-    readonly pointer: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ToolArgumentError";
-  }
-}
+import { ToolArgumentError } from "./errors";
+
+export { ToolArgumentError };
 
 export type CostContext = {
   /** The session's group, loaded by code. A trip alone is a group of one. */
