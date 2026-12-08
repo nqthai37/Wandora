@@ -215,6 +215,31 @@ describe("time limit", () => {
     expect(result.shared).toBe(false);
   });
 
+  it("returns the best draft when the model rejects on abort during repair", async () => {
+    const model: ModelClient = {
+      next: (messages, signal) => {
+        if (messages.at(-1)?.role === "request")
+          return Promise.resolve(draftTurn("first"));
+        return new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        });
+      },
+    };
+    const checkDraft: DraftCheck = async () => ({
+      ok: false,
+      violations: [{ rule: "closed", detail: "closed at 08:00" }],
+    });
+    const pending = runAgent(input(model, { checkDraft }));
+    const assertion = expect(pending).resolves.toMatchObject({
+      status: "limit",
+      limit: "time",
+      draft: { id: "first" },
+      warning: expect.stringMatching(/90 seconds/),
+      shared: false,
+    });
+    await Promise.all([assertion, vi.advanceTimersByTimeAsync(90_000)]);
+  });
+
   it("stops a slow tool and keeps the best draft so far", async () => {
     const checkDraft: DraftCheck = async () => ({
       ok: false,
