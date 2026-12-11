@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Published data and the course eval stay byte for byte: never convert line endings.
+data/** -text
+travel-eval/** -text
