@@ -283,3 +283,28 @@ first (module missing).
   into the request on purpose; neither appears in the tool's answer. Planted break: answering for
   any member id failed the test.
 - **Not done:** `visited` is always empty: check-ins are not built (brief 4.3, PA#5 scope).
+
+### validate_plan, the validator — 11 December 2026
+
+Part: `src/server/tools/validate-plan.ts`, `tests/validate-plan.test.ts`,
+`tests/validate-plan-vs-eval.test.ts`. Agreed with Thái: Person A writes the validator on the
+eval's rules; his Save endpoint will call the same code. Tests for every rule written and run red
+first (module missing), committed with the code.
+
+- **Decision - the eval's rule names and reading.** The five checks of brief section 3 report
+  `PLACE_NOT_FOUND`, `PLACE_NOT_CANDIDATE`, `ITEM_NOT_FOUND`, `NO_ITEM`, `CLOSED`,
+  `OUTSIDE_REQUEST`, `EMPTY_DAY`, `TRAVEL_TIME`, `RAIN`, `OVER_AMOUNT`, `OVER_CAP`, `OVER_TOTAL`,
+  each with the stop number as the plan lists it. Money comes from `costOfStops`, the code
+  `compute_cost` uses, so there is one place that adds up spending.
+- **Cross-check with the eval itself.** `tests/validate-plan-vs-eval.test.ts` runs the published
+  `eval.mjs` as a local child process (no network) on 14 plans, valid and broken, and requires the
+  exact same violations: rule, stop and member. They match. The first run failed for two test
+  mistakes, not validator ones: the eval requires an interest list per member, and its JSON names
+  the request `request`, not `requestId`.
+- **Changed - a planted break the tests missed.** Letting a member go up to 50,000 VND over the
+  limit passed every test, because every over-budget case in the tests was further over than that.
+  Added edge tests: exactly the amount, lowest cap and total pass; 1 VND more fails. The break now
+  fails two tests.
+- **Proof the tests can fail:** 30 minutes past closing, a date outside the request, no travel
+  from the starting point, rain at exactly 60%, NO_ITEM skipped, an item from another place, and
+  the 50,000 tolerance each turned tests red.
