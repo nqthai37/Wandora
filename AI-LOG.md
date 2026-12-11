@@ -260,3 +260,15 @@ Part: `src/server/tools/search-places.ts`, `tests/tool-search-places.test.ts`, c
   refuse it. Removed it from the test before writing the code.
 - **Proof the tests can fail:** checking only the first opening period (midday break), letting the
   closing minute count as open, and offering non-candidates each failed one test.
+
+### get_weather — 11 December 2026
+
+Part: `src/server/tools/get-weather.ts`, `tests/tool-get-weather.test.ts`. Tests written and run red
+first (module missing).
+
+- **Decision - the forecast comes from `data/weather.json` only**, never the live Open-Meteo API,
+  as the rubric's criterion 5 requires. The 7-day window counts `asOf` as day 1, like the eval:
+  `weather.json` holds 21 December, but for a request made on the 14th the tool reports no figure.
+- **The dev set never tests rain** (its highest hour is 59%), so a synthetic forecast proves the
+  rule: 61% and 90% are listed, exactly 60% is not. Planted breaks: an 8-day window, and listing
+  60% as rain, each failed one test.
