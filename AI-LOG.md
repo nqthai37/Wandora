@@ -233,3 +233,13 @@ Part: `src/server/tools/get-menu.ts`, `context.ts` (trip request), `args.ts`, `t
 - **Honest note on test order:** the tests and the code land in the same commit (the rubric allows
   this), but the assistant wrote the code before running the new tests red. Planted breaks instead:
   allowing extra arguments, and reading a missing cap as 0, each failed one test.
+
+### get_travel_time — 11 December 2026
+
+Part: `src/server/tools/get-travel-time.ts`, `tests/tool-get-travel-time.test.ts`. Tests written and
+run red first (module missing).
+
+- **Changed - a test that could not fail.** The first tests used `p014`→`p001`, which takes 7
+  minutes both ways. A planted break that swapped `from` and `to` still passed every test. Added
+  the pair with the largest difference in the matrix (`p049`→`p099` 36 min, back 29 min); the same
+  break now fails.
