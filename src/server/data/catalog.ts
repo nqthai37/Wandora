@@ -33,7 +33,9 @@ export type Place = {
   lon: number | null;
   hours: Record<Weekday, Period[]>;
   hoursNote: string | null;
-  /** Has opening hours and at least one menu item (product owners' decision 1). */
+  /** Entry ticket for display; the cost comes from menu items only. Null = unknown. */
+  ticketPrice: number | null;
+  /** Has opening hours, a known ticket price and at least one menu item. */
   candidate: boolean;
   /** The raw record, for the detail page (photos, sources). */
   raw: Record<string, unknown>;
@@ -145,7 +147,13 @@ export function buildCatalog(raw: RawData): Catalog {
       lon: num(p.lon),
       hours: hours ?? emptyWeek(),
       hoursNote: str(p.opening_hours_note),
-      candidate: hours !== null && (byPlace.get(id)?.length ?? 0) > 0,
+      ticketPrice: Number.isSafeInteger(p.ticket_price_vnd)
+        ? (p.ticket_price_vnd as number)
+        : null,
+      candidate:
+        hours !== null &&
+        Number.isSafeInteger(p.ticket_price_vnd) &&
+        (byPlace.get(id)?.length ?? 0) > 0,
       raw: p,
     });
   }

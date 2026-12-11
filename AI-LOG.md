@@ -243,3 +243,20 @@ run red first (module missing).
   minutes both ways. A planted break that swapped `from` and `to` still passed every test. Added
   the pair with the largest difference in the matrix (`p049`→`p099` 36 min, back 29 min); the same
   break now fails.
+
+### search_places — 11 December 2026
+
+Part: `src/server/tools/search-places.ts`, `tests/tool-search-places.test.ts`, candidate rule in
+`src/server/data/catalog.ts`. Tests written and run red first (module missing).
+
+- **Changed - the candidate rule follows the rubric, not only the eval.** `eval.mjs` treats a place
+  as a candidate when it has hours and a menu (the published data always has a ticket price). The
+  PA#3 rubric also names "no ticket price". The loader now requires a known `ticket_price_vnd`
+  too. This changes the loader's contract: its synthetic test place got a ticket price, and a new
+  test covers a place without one. No other place in the published data is affected (150 of 150
+  remain candidates).
+- **Changed - the assistant's own test helper broke the strict arguments.** The first test helper
+  passed `limit: undefined`; `limit` is not in the eval's tool table, so the strict checker would
+  refuse it. Removed it from the test before writing the code.
+- **Proof the tests can fail:** checking only the first opening period (midday break), letting the
+  closing minute count as open, and offering non-candidates each failed one test.

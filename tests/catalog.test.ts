@@ -81,6 +81,7 @@ describe("a place that cannot be a candidate", () => {
     district: "Quận 1",
     indoor_outdoor: "indoor",
     price_level: 1,
+    ticket_price_vnd: 0,
     opening_hours: {
       mon: [["08:00", "17:00"]],
       tue: [],
@@ -109,6 +110,12 @@ describe("a place that cannot be a candidate", () => {
   it("is not a candidate without opening hours", () => {
     expect(
       build(raw({ opening_hours: null })).places.get("x1")!.candidate,
+    ).toBe(false);
+  });
+
+  it("is not a candidate without a known ticket price (PA#3 rubric, criterion 1)", () => {
+    expect(
+      build(raw({ ticket_price_vnd: null })).places.get("x1")!.candidate,
     ).toBe(false);
   });
 
