@@ -308,3 +308,11 @@ first (module missing), committed with the code.
 - **Proof the tests can fail:** 30 minutes past closing, a date outside the request, no travel
   from the starting point, rain at exactly 60%, NO_ITEM skipped, an item from another place, and
   the 50,000 tolerance each turned tests red.
+
+### Agent loop: the model hears why a call was refused — 11 December 2026
+
+- **Fixed what the 5 December entry found.** The loop told the model only "The backend refused
+  this call." and dropped the dispatcher's reason and field, so the model could not repair a call
+  and would waste more of its 12. Test first (red), then the fix: a refusal that names a field
+  passes on `{ error, pointer }`; any other error still gets the generic sentence, so internal
+  details never reach the model.
