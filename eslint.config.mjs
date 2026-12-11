@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".superpowers/**",
+    // Published by the lecturer: byte for byte, never lint-fix.
+    "travel-eval/**",
   ]),
 ]);
 

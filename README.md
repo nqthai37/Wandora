@@ -37,6 +37,26 @@ Each check is one command. CI runs exactly these.
   and this section is updated.
 - **Model and cost per plan:** chosen and measured in PA#3.
 
+## Place data and the eval
+
+- **Place data:** `data/` is the product owners' shared set of 150 checked places, byte for byte as
+  published in [DuyITLOR/ai-travel-planner](https://github.com/DuyITLOR/ai-travel-planner/tree/50d277c/data)
+  at commit **`50d277c`** (9 December 2026, the version the dev set names): `places.json`,
+  `menu_items.json`, `travel_time_matrix.json` and their `README.md`. `data/weather.json` is the dev
+  set's frozen forecast, copied in as the eval README says.
+- **Eval:** `travel-eval/` is the lecturer's `eval.mjs`, README, dev set and fixtures as published on
+  10 December 2026.
+- **Never edit either.** `tests/published-data.test.ts` pins the SHA-256 of every file, taken from
+  the publishers' copies, and fails on any change or extra file. `.gitattributes` keeps git from
+  converting their line endings; Prettier and ESLint skip them.
+- **Credits:** map data and routing © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors (ODbL), routing by [OSRM](https://project-osrm.org/); weather from
+  [Open-Meteo](https://open-meteo.com/) (CC BY 4.0); photos mostly from Wikimedia Commons, some from
+  Flickr and the places' own sites, each with its author and licence in `data/places.json`. The
+  product's screens must show these credits too (criterion 1).
+
+Check the data with the eval: `node travel-eval/eval.mjs --data data --check-data`.
+
 ## Contributing
 
 Work on a branch and open a pull request into `main`. CI must be green to merge.
