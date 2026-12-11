@@ -7,7 +7,7 @@ import { PlanStore } from "./store";
 
 let store: PlanStore | undefined;
 
-function getStore(): PlanStore {
+export function getStore(): PlanStore {
   if (!store) {
     // Persistent runtime data must not be traced into the deployment bundle.
     const path = resolve(
