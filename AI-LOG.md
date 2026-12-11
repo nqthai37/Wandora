@@ -163,6 +163,7 @@ Tests written and run red first (module missing), then the code.
 - **Found, not fixed here:** the agent loop tells the model only "The backend refused this call."
   and drops the dispatcher's field and reason, so the model cannot repair a bad call. To fix in the
   loop, with its own test, when the Gemini adapter is wired in.
+
 ## PA#3 — Person A — shared data and eval — 10 December 2026
 
 Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place data and the eval".
@@ -185,3 +186,24 @@ Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place dat
   copies. Proof it fails: one space appended to `eval.mjs` and one extra file in `data/` turned two
   tests red; restored, 21 of 21 pass. `.gitattributes` marks both folders `-text`, Prettier and
   ESLint skip them.
+
+### compute_cost in the eval's format — 11 December 2026
+
+Part: `src/server/tools/compute-cost.ts`, new `src/server/tools/stops.ts`, `tests/compute-cost.test.ts`.
+
+- **Changed - a contract the assistant guessed before the format was published.** On 5 December
+  the assistant designed `compute_cost` with its own arguments (`placeId`, `selections`,
+  `member`, `quantity`) because `travel-eval/README.md` was not out yet. The published eval counts
+  a call as correct only with exactly `{ stops }` in the plan format and no other argument, so
+  every call in our format would have counted as wrong. **This is a contract change, not a
+  loosened test:** the old tests were replaced by tests for the published format, written and run
+  red first (9 of 15 failed against the old code).
+- **Changed - members with no cap.** The first version required a cap for everyone. The eval:
+  no caps at all means only the group total binds; otherwise every member, capped or not, stays
+  within the lowest cap set.
+- **Added - NO_ITEM.** The eval fails a stop where a member chooses nothing. The tool now lists
+  those members, so the model can add an item before handing in a draft.
+- **Cross-check with the eval itself:** run on the eval's own fixture example, the tool gives the
+  same `perPersonCost` (240,000 VND) that `eval.mjs` accepts.
+- **Proof the tests can fail:** highest cap instead of lowest, items charged to one member only,
+  and NO_ITEM not reported each turned tests red. Restored; 15 of 15 pass.
