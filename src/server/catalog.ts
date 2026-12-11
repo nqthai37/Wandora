@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import places from "../../data/places.json";
 import items from "../../data/menu_items.json";
 import matrix from "../../data/travel_time_matrix.json";
@@ -24,6 +25,32 @@ export function openingHours(periods: Record<string, string[][]>) {
   return hours;
 }
 
+function cover(images: (typeof places)[number]["images"]) {
+  const photo = images.find(
+    (i) =>
+      i.license.startsWith("CC") &&
+      i.page.startsWith("https://commons.wikimedia.org/wiki/File:"),
+  );
+  if (!photo) return;
+  const file = decodeURIComponent(photo.page.split("File:")[1]).replaceAll(
+    " ",
+    "_",
+  );
+  const hash = createHash("md5").update(file).digest("hex");
+  const name = encodeURIComponent(file);
+  return {
+    ...photo,
+    url:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/" +
+      hash[0] +
+      "/" +
+      hash.slice(0, 2) +
+      "/" +
+      name +
+      "/960px-" +
+      name,
+  };
+}
 export const catalog = places
   .map((p) => {
     const menu = items
@@ -49,11 +76,7 @@ export const catalog = places
       menu,
       duration: p.typical_duration_min,
       ticket: p.ticket_price_vnd,
-      photo: p.images.find(
-        (i) =>
-          i.license.startsWith("CC") &&
-          i.page.includes("commons.wikimedia.org"),
-      ),
+      photo: cover(p.images),
     };
   })
   .filter(
