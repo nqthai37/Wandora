@@ -186,3 +186,21 @@ Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place dat
   copies. Proof it fails: one space appended to `eval.mjs` and one extra file in `data/` turned two
   tests red; restored, 21 of 21 pass. `.gitattributes` marks both folders `-text`, Prettier and
   ESLint skip them.
+
+## PA#3 — Person B — product and confirmations — 11 December 2026
+
+Tool: OpenAI Codex. Work covered the search, groups, schedule review, Save and validator.
+
+- **Changed** the timeout handling in PR #6. A fake model rejected immediately on abort
+  while repairing an earlier draft. The test failed with AbortError. Settling the deadline
+  first kept the best draft, its warning and the private state.
+- **Rejected** applying the PA#2 fixture forecast rule to the published dataset. The dev
+  request d07 falls outside seven days. Published plans skip the rain check outside that
+  window. Inside it, a missing outdoor observation still blocks Save.
+- **Changed** the travel check after reading the daily loop in eval.mjs. Each day starts
+  from the requested origin. The new two-day test catches a missing first journey.
+- **Verified** the production build locally with four demo accounts through HTTP.
+  A second account received 403 for changing another cap and saw an empty list for
+  the private draft. Two Save requests with the same key exposed one plan.
+- **Open integration**. The local planner uses interest overlap and travel time.
+  Real model ranking, the CLI run and public hosting still need separate verification.

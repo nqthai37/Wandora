@@ -15,6 +15,32 @@ npm run dev
 
 Fill in `.env` locally. It is git-ignored and must never be committed.
 
+## Group planning
+
+Set `AUTH_SESSION_SECRET` to at least 32 random bytes before starting the app.
+Use a persistent, writable volume for `PLAN_STORE_PATH` (default `.data/plans.sqlite`).
+Use Node 24 with a single SQLite database shared by the application routes.
+
+1. In Group, create an account, enter a group name and budget, and create the group.
+2. Open its invitation link in another browser session, sign in as a second member and join.
+   Each member sets their own cap. A blank cap removes it. The owner sets the group total.
+   A solo traveler can use a one-member group.
+3. In Explore, choose a date with the time filter. Open a place to see its hours, menu
+   and map link. Start here selects that place as the origin.
+4. In Plan a trip, select dates and times, pin or remove candidates, then confirm.
+   Review the schedule and spending. After editing, recalculate before saving.
+   Check Saved from the second account before and after Save.
+
+The current product flow ranks candidates using interests and travel minutes and schedules
+them in code. Gemini ranking and the CLI are separate integration work. The web planner
+uses Open-Meteo. Offline tests use the frozen forecast.
+
+`PATCH /api/account` accepts `{"action":"cap","userId":"…","amount":100000}` with a bearer
+session. A different member ID returns 403. `GET /api/planner?id=<planId>` returns an empty
+list to other members until Save. `POST /api/planner` supports `propose`, `confirm` and
+`edit`. Invalid schedule edits return 422 with the rule name. Publication uses the
+[Save contract](docs/contract/save-plan.md).
+
 ## Checks
 
 Each check is one command. CI runs exactly these.
