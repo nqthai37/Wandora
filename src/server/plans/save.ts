@@ -8,6 +8,9 @@ export type SaveDependencies = {
   store: () => PlanStore;
   authenticate: (request: Request) => Actor | null;
   now: () => Date;
+  currentGroup?: (
+    plan: Plan,
+  ) => Pick<Plan, "members" | "groupBudgetVnd"> | null;
 };
 export type SaveContext = { params: Promise<{ planId: string }> };
 
@@ -188,6 +191,20 @@ export function createSaveHandler(deps: SaveDependencies) {
             instance,
             "Refetch and review the current draft before saving.",
           );
+        if (current.data.source === "published" && deps.currentGroup) {
+          const group = deps.currentGroup(current.plan);
+          if (
+            !group ||
+            JSON.stringify(group.members) !==
+              JSON.stringify(current.plan.members) ||
+            group.groupBudgetVnd !== current.plan.groupBudgetVnd
+          )
+            return problem(
+              "version-conflict",
+              instance,
+              "Group membership or budget changed. Review the draft again.",
+            );
+        }
         const validation = validatePlan(current.plan, current.data);
         if (validation.errors.length)
           return problem(
