@@ -272,3 +272,14 @@ first (module missing).
 - **The dev set never tests rain** (its highest hour is 59%), so a synthetic forecast proves the
   rule: 61% and 90% are listed, exactly 60% is not. Planted breaks: an 8-day window, and listing
   60% as rain, each failed one test.
+
+### get_profile — 11 December 2026
+
+Part: `src/server/tools/get-profile.ts`, `tests/tool-get-profile.test.ts`. Tests written and run red
+first (module missing).
+
+- **Decision - member ids only, from the request in the session.** The tool answers for members of
+  this trip and refuses any other id (`m9`, or `me` in a group). The test puts a name and an email
+  into the request on purpose; neither appears in the tool's answer. Planted break: answering for
+  any member id failed the test.
+- **Not done:** `visited` is always empty: check-ins are not built (brief 4.3, PA#5 scope).
