@@ -99,3 +99,26 @@ a key-shaped string, and the history must stay free of anything that looks like 
 - **Denying `Read(.env.*)` in `.claude/settings.json`**, the first draft of the permissions. It
   also blocks `.env.example`, which the assistant needs to read. Listed the real secret files
   (`.env`, `.env.local`, `.env.*.local`, `.env.development`, `.env.production`) instead.
+
+## PA#3 — Person A — shared data and eval — 10 December 2026
+
+Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place data and the eval".
+
+- **Changed - the data the user had was not the published bytes.** The `atp-data-export.zip` in
+  our PA#3 folder held the 150 places, but compared with the product owners' repository at commit
+  `50d277c` (the version the dev set names) no file matched byte for byte: same menu and travel
+  times as JSON, other formatting, and `places.json` without `checked_at`, `verification`, `notes`
+  and `images`. The rubric compares our data with the published copy, so `data/` comes from the
+  repository instead. The `travel-eval` zip matched the published eval exactly.
+- **Rejected - trusting a file name.** The zip was called a data export and had the right files and
+  counts; only hashing showed it was a different copy.
+- **Changed - guard against the assistant's own cleanup.** `rm -rf` is denied in
+  `.claude/settings.json`; a command the assistant wrote to clear a scratch folder used it and was
+  refused. Rewrote it to use a new folder instead of deleting.
+- **Changed - a credits line that was too broad.** The assistant's first README draft said the
+  photos come from Wikimedia Commons. Counting the `images` field: 197 of 346 do; the rest are from
+  Flickr and the places' own sites. Reworded.
+- **Guard:** `tests/published-data.test.ts` pins the SHA-256 of all 20 files, from the publishers'
+  copies. Proof it fails: one space appended to `eval.mjs` and one extra file in `data/` turned two
+  tests red; restored, 21 of 21 pass. `.gitattributes` marks both folders `-text`, Prettier and
+  ESLint skip them.
