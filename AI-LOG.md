@@ -120,3 +120,46 @@ Tool: Claude Code (Claude Opus 5.5). Part: the agent loop and its three limits
 - **Open question:** whether the final schema-and-validator check in code counts as a tool call
   for `eval.mjs`'s `TOOL_COUNT_MISMATCH`. Today it does not count. To revisit when we have
   `travel-eval/README.md`.
+
+### compute_cost — 5 December 2026
+
+Part: `src/server/tools/compute-cost.ts`, `tests/compute-cost.test.ts`. Tests written and run red
+first (module missing), then the code.
+
+- **Rejected - reusing the validator's cost.** `validatePlan` already adds up spending, but only
+  returns it when the plan has no errors. The model needs the numbers exactly when the plan is
+  over a cap, to repair it. Did not refactor Thái's validator in this commit either (one part per
+  commit). Risk: two places add up money. To fix together once the validator moves to the real
+  data: the validator should call `computeCost`.
+- **Changed - checked against the lowest cap, not only each member's own.** `eval.mjs` reads
+  spending as each member within the lowest cap in the group. A member under their own 300,000
+  cap is still over when another member's cap is 150,000. A test covers it.
+- **Proof the tests can fail.** Two breaks in a scratch copy: using only each member's own cap
+  failed the lowest-cap test; taking `priceVnd` from the model's arguments failed the "ignores any
+  price" test. Restored; 13 of 13 pass.
+- **Changed - branch base.** Started the branch from `main`, then saw both PRs would append to the
+  end of this file and clash. Nothing was committed yet, so rebuilt the branch on
+  `feat/agent-limits` (no pushed history changed).
+- **Open question:** members are referred to by id (`m1`), never by name. `get_profile` must give
+  the model the same ids and no names or emails.
+
+### Tool dispatcher and tool log — 5 December 2026
+
+Part: `src/server/tools/dispatch.ts`, `src/server/tools/errors.ts`, `tests/tool-dispatch.test.ts`.
+Tests written and run red first (module missing), then the code.
+
+- **Rejected - refusing a call that names a user or group.** The first idea was to refuse any call
+  whose arguments contain `userId` or `groupId`. Each refusal would cost one of the 12 tool calls
+  for a harmless mistake. Instead the dispatcher removes those fields before the tool runs, and
+  the log lists them under `ignoredArgs`. The tool only ever sees the session.
+- **Changed - the log keeps the call as the model made it.** The rubric checks that the tool log
+  shows calls "as the model made them". The log stores a copy of the original arguments, not the
+  cleaned ones. A test checks both, and logging the cleaned arguments turns it red.
+- **Changed - internal errors stay out of the model's view and the log.** A database error message
+  can hold paths. The model and the log get "The tool failed", with code `internal`.
+- **Proof the tests can fail.** Three breaks in a scratch copy: letting identity fields through,
+  logging the cleaned arguments, leaking the internal message. Each failed one test. Restored;
+  12 of 12 pass.
+- **Found, not fixed here:** the agent loop tells the model only "The backend refused this call."
+  and drops the dispatcher's field and reason, so the model cannot repair a bad call. To fix in the
+  loop, with its own test, when the Gemini adapter is wired in.
