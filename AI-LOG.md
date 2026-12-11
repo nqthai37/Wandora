@@ -329,3 +329,27 @@ Part: `src/server/tools/declarations.ts`, `src/server/tools/handlers.ts`,
   never from the model.
 - **Proof the tests can fail:** wiring `get_menu` to the wrong tool failed two tests; adding a
   `member` argument to `get_weather` failed the table test.
+
+### Gemini client and prompt — 11 December 2026
+
+Part: `src/server/agent/gemini-client.ts`, `src/server/agent/prompt.ts`,
+`tests/gemini-client.test.ts`, and `@google/genai` 3.9.0 in `package.json` (installed with the
+user's OK). Tests written and run red first (modules missing). No test calls Gemini: the
+`generate` function is a fake that records what it was sent.
+
+- **Decision - the prompt copies fields one by one.** `requestPrompt` builds the trip from dates,
+  hours, starting point, budget, member ids and caps, and interests. It never passes the request
+  object on, so a name that got into it would not reach the model.
+- **Changed - a planted break the tests missed.** Sending the whole request object passed every
+  test, because `parseTripRequest` had already dropped the name the test put in, so the prompt
+  never saw one. Added a test that hands the prompt builder a name and an email directly; the
+  break now fails it.
+- **Decision - replay Gemini's own turn.** Gemini's thinking models return a thought signature
+  with each function call and expect it back. The client keeps the model's turn exactly as sent
+  and replays it; each tool result goes back with the call's name and id.
+- **Decision - thinking tokens count as output.** Usage adds prompt tokens as input, and answer
+  plus thinking tokens as output, because thinking is billed at the output price. This is what
+  the cost per plan will use.
+- **Not done:** the model is not chosen yet (`GEMINI_MODEL` has no default); no real call has run.
+- **Note:** npm warned that `protobufjs` has an install script not covered by `allowScripts`. It
+  was not run, and nothing here needs it.
