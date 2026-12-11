@@ -86,8 +86,9 @@ export async function runAgent(input: {
   });
   timeUp.catch(() => {}); // handled by each race below
   const timer = setTimeout(() => {
-    controller.abort();
+    // Settle the deadline before abort listeners can reject the pending work.
     rejectOnTimeout(new TimeUp());
+    controller.abort();
   }, AGENT_LIMITS.timeoutMs);
   const race = <T>(work: Promise<T>) => Promise.race([work, timeUp]);
 
