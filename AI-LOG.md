@@ -316,3 +316,16 @@ first (module missing), committed with the code.
   and would waste more of its 12. Test first (red), then the fix: a refusal that names a field
   passes on `{ error, pointer }`; any other error still gets the generic sentence, so internal
   details never reach the model.
+
+### The seven tools wired to the dispatcher — 11 December 2026
+
+Part: `src/server/tools/declarations.ts`, `src/server/tools/handlers.ts`,
+`tests/tool-wiring.test.ts`. Tests written and run red first (modules missing).
+
+- **Decision - declarations checked against the eval's tool table.** A test compares each tool's
+  JSON schema with the table in `travel-eval/README.md`: the same arguments, the same required
+  ones, and no others allowed. Another test checks that no declaration asks the model for a user,
+  a group, a price or a total. The trip and data reach the tools from code (`createToolHandlers`),
+  never from the model.
+- **Proof the tests can fail:** wiring `get_menu` to the wrong tool failed two tests; adding a
+  `member` argument to `get_weather` failed the table test.
