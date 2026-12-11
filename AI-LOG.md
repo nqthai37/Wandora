@@ -220,3 +220,16 @@ run red first).
   item failed the candidate test.
 - **Changed - a type error the checks caught.** The assistant's empty-week fallback cast an object
   to the weekday record type; `npm run typecheck` refused it. Replaced the cast with a helper.
+
+### get_menu, trip request, strict arguments — 11 December 2026
+
+Part: `src/server/tools/get-menu.ts`, `context.ts` (trip request), `args.ts`, `tests/tool-get-menu.test.ts`.
+
+- **Decision - members, caps and dates come from the trip request built by code.** The request is
+  in the eval's format (an individual is member `me`, a missing or `null` cap is no cap). On the web
+  it will be built from the session's group; tools never take it from the model.
+- **Decision - arguments checked against the eval's tool table**: required present, right type,
+  no other argument. An extra argument is refused with its name, so the model can repair the call.
+- **Honest note on test order:** the tests and the code land in the same commit (the rubric allows
+  this), but the assistant wrote the code before running the new tests red. Planted breaks instead:
+  allowing extra arguments, and reading a missing cap as 0, each failed one test.
