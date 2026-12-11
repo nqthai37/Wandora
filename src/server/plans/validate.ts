@@ -115,6 +115,14 @@ export function validatePlan(
     const pointer = `/stops/${index}`;
     const start = Date.parse(stop.startsAt);
     const end = Date.parse(stop.endsAt);
+    const date = stop.startsAt.slice(0, 10);
+    if (
+      data.source === "published" &&
+      date !== plan.stops[index - 1]?.startsAt.slice(0, 10)
+    ) {
+      previousPlace = plan.startPlaceId;
+      previousEnd = Date.parse(date + plan.startsAt.slice(10));
+    }
     const travel =
       previousPlace === stop.placeId
         ? 0
@@ -152,7 +160,6 @@ export function validatePlan(
       );
       continue;
     }
-    const date = stop.startsAt.slice(0, 10);
     const weekday = String(new Date(`${date}T00:00:00Z`).getUTCDay());
     const hours = place.hours?.[weekday];
     if (

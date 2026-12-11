@@ -12,7 +12,11 @@ export function checkedData(plan: Plan, weather: Weather): CheckedData {
     travelMinutes: {},
   };
   let from = plan.startPlaceId;
-  for (const { placeId } of plan.stops) {
+  let lastDate = "";
+  for (const { placeId, startsAt } of plan.stops) {
+    const date = startsAt.slice(0, 10);
+    if (date !== lastDate) from = plan.startPlaceId;
+    lastDate = date;
     const place = byId.get(placeId);
     if (place)
       data.places[placeId] = {

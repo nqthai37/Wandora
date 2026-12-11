@@ -32,6 +32,16 @@ it("checks published menu prices and every member beyond the forecast window", (
     "no-item",
   );
 });
+it("charges travel from the starting point again on each requested day", () => {
+  const plan = sample();
+  const next = sample("2026-12-15").stops[0];
+  next.startsAt = "2026-12-15T08:00:00+07:00";
+  plan.startPlaceId = "p014";
+  plan.stops.push(next);
+  expect(validatePlan(plan, checkedData(plan, frozen)).errors).toContainEqual(
+    expect.objectContaining({ pointer: "/stops/1", code: "travel-time" }),
+  );
+});
 it("rejects malformed agent output and plans for another session", async () => {
   const plan = sample();
   const session = { userId: plan.creatorId, groupId: plan.groupId };
