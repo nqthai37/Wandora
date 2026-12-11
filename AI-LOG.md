@@ -207,3 +207,16 @@ Part: `src/server/tools/compute-cost.ts`, new `src/server/tools/stops.ts`, `test
   same `perPersonCost` (240,000 VND) that `eval.mjs` accepts.
 - **Proof the tests can fail:** highest cap instead of lowest, items charged to one member only,
   and NO_ITEM not reported each turned tests red. Restored; 15 of 15 pass.
+
+### Data loader — 11 December 2026
+
+Part: `src/server/data/catalog.ts`, `tests/catalog.test.ts` (tests on the real `data/`, written and
+run red first).
+
+- **Decision - the eval's reading of hours, not our own.** A closing time past 24:00 (`p098`
+  14:00-26:00) is split the way `eval.mjs` splits it: until 24:00 that day, 00:00-02:00 the next.
+  Fields are renamed to the eval's names (`type`, `setting`) so the tools' arguments match the
+  eval's tool table. Proof: removing the split failed the `p098`/`p145` test; not requiring a menu
+  item failed the candidate test.
+- **Changed - a type error the checks caught.** The assistant's empty-week fallback cast an object
+  to the weekday record type; `npm run typecheck` refused it. Replaced the cast with a helper.
