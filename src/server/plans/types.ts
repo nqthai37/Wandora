@@ -21,6 +21,7 @@ export type Plan = {
   stops: Stop[];
 };
 export type CheckedData = {
+  source?: "published";
   places: Record<
     string,
     {

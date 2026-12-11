@@ -52,7 +52,7 @@ function validStop(value: unknown, memberIds: Set<string>): value is Stop {
   );
 }
 
-function validPlan(value: unknown): value is Plan {
+export function validPlan(value: unknown): value is Plan {
   if (
     !object(value) ||
     !id(value.id) ||
@@ -135,7 +135,7 @@ export function validatePlan(
       Number.isFinite(forecastStart) &&
       start >= forecastStart &&
       end <= forecastStart + 7 * day;
-    if (!insideForecast)
+    if (!insideForecast && data.source !== "published")
       add(
         pointer,
         "weather-unavailable",
@@ -180,6 +180,14 @@ export function validatePlan(
       )
     )
       add(pointer, "closed", "The stop is outside checked opening hours.");
+    if (
+      data.source === "published" &&
+      plan.members.some(
+        (member) =>
+          !stop.selections.some((line) => line.userId === member.userId),
+      )
+    )
+      add(pointer, "no-item", "Choose an item for every member at every stop.");
     for (const [lineIndex, line] of stop.selections.entries()) {
       const item = place.menu.find((candidate) => candidate.id === line.itemId);
       if (!item) {
