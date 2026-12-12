@@ -56,7 +56,22 @@ type Model = ModelClient & { usage?(): Usage };
 /** The command line has no signed-in user; the trip comes from the requests file. */
 const CLI_SESSION = { userId: "cli", groupId: null };
 
-function stopsOf(draft: unknown): PlanStop[] {
+/** The loop's draft check: the plan format, then every validator rule. */
+export function draftCheckFor(ctx: ToolContext): DraftCheck {
+  return async (draft) => {
+    const verdict = validatePlan(parseStops(draft), ctx);
+    return {
+      ok: verdict.ok,
+      violations: verdict.violations.map((v) => ({
+        rule: v.rule,
+        detail: v.stop ? `stop ${v.stop}: ${v.detail}` : v.detail,
+      })),
+    };
+  };
+}
+
+/** The stops of a draft, or none when the draft is not in the plan format. */
+export function stopsOf(draft: unknown): PlanStop[] {
   try {
     return parseStops(draft);
   } catch {
@@ -86,16 +101,7 @@ export async function runRequests(options: {
       tools: createToolHandlers(ctx),
       log: (e) => log.push(e),
     });
-    const checkDraft: DraftCheck = async (draft) => {
-      const verdict = validatePlan(parseStops(draft), ctx);
-      return {
-        ok: verdict.ok,
-        violations: verdict.violations.map((v) => ({
-          rule: v.rule,
-          detail: v.stop ? `stop ${v.stop}: ${v.detail}` : v.detail,
-        })),
-      };
-    };
+    const checkDraft = draftCheckFor(ctx);
     const model = options.makeModel();
     const started = Date.now();
 

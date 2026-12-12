@@ -417,3 +417,27 @@ no violations; the third hit the per-minute quota. 3.8 Flash returned 503 again.
   leaves fit and variety to PA#5.
 - **Checked by hand:** the prices come from a reading of Google's pricing page on 11 December;
   part of that page was read as a summary, so check it before quoting the figure elsewhere.
+
+### The agent for the planner screen — 12 December 2026
+
+Part: `src/server/agent/plan-trip.ts`, `tests/plan-trip.test.ts`, the shared draft check in
+`run-requests.ts`, and a usage note in `docs/pa3-handoff.md`. Tests written and run red first
+(module missing). Fake model; no network.
+
+- **Decision - no store, so it cannot share.** `planTrip` takes the session, the trip, the data
+  and a model, and returns a draft with `shared: false`. It has no access to the plan store; Save
+  remains the only way a schedule reaches the group. On a limit it returns the best draft and the
+  red warning.
+- **Decision - neutral member ids.** PR #10's members carry user ids and handles (user names).
+  The model sees `m1`, `m2` or `me`; stops, violations and costs come back keyed by user id. The
+  group comes from the session: a trip for another group, or a user not in it, is refused.
+- **Changed - two test mistakes before green.** An empty `for` list would have been refused as
+  malformed, so the NO_ITEM case tested the wrong thing; it now gives both items to `m1`. The solo
+  test matched `"individual"` on a JSON string inside JSON, whose quotes are escaped; it now
+  matches the prompt text itself. Neither change touched what the tests require.
+- **Proof the tests can fail:** sending user ids to the model, trusting the trip's group over the
+  session, not mapping ids back, and taking the model's cost each turned tests red. The last one
+  first "passed" because my planted change sat behind a `?:` and never ran; planted where the
+  figures are read, it failed three tests.
+- **Not done here:** the route and the screen (PR #10, Thái) and building `GroupTrip` from his
+  group store.
