@@ -84,3 +84,18 @@ Rules for the coding assistant are in [`CLAUDE.md`](CLAUDE.md).
 
 The PA#2 model cost is **0 VND per save**: this endpoint makes no model calls.
 This does not estimate the PA#3 generation cost.
+
+## Run the agent on a requests file
+
+Needs `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` (see `.env.example`). Runs the agent on each
+request and writes the files `eval.mjs` reads:
+
+```sh
+npm run agent -- --requests travel-eval/dev-set/requests.jsonl --out runs/dev
+node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.jsonl \
+  --plans runs/dev/plans.jsonl --tools runs/dev/tool-log.jsonl
+```
+
+`--data <dir>` picks another data folder and `--model <id>` another Gemini model. Besides
+`plans.jsonl` and `tool-log.jsonl`, the folder gets `runs.jsonl` (status, limit, tool calls,
+seconds and tokens per request) and `run.json` (model and time of the run).

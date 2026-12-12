@@ -353,3 +353,24 @@ user's OK). Tests written and run red first (modules missing). No test calls Gem
 - **Not done:** the model is not chosen yet (`GEMINI_MODEL` has no default); no real call has run.
 - **Note:** npm warned that `protobufjs` has an install script not covered by `allowScripts`. It
   was not run, and nothing here needs it.
+
+### The command-line agent — 12 December 2026
+
+Part: `src/server/agent/run-requests.ts`, `scripts/agent.ts`, `scripts/ts-resolve.mjs`, the
+`agent` script in `package.json`, `tests/run-requests.test.ts`. Tests written and run red first
+(module missing). They use a scripted fake model; no network.
+
+- **Decision - no new package to run TypeScript.** Node 24 strips types itself
+  (`--experimental-transform-types`). A 15-line resolve hook adds `.ts` to the server's
+  extensionless imports, and `--conditions=react-server` lets `server-only` load outside Next.
+- **Decision - the plan's numbers come from code.** `perPersonCost` comes from `validatePlan`
+  on the final stops, never from the model's draft (a test has the model state 1 VND).
+  `toolCalls` is the number of log lines for that request, so the two cannot disagree.
+- **Proof it works end to end:** one test writes the files and runs the published `eval.mjs` on
+  them; it passes, with 3 of 3 tool calls correctly shaped.
+- **Proof the tests can fail:** taking the cost from the draft, dropping the first log line, and
+  letting one failed request stop the run each turned tests red. The third first "passed"
+  because my `sed` pattern had the wrong indentation and changed nothing; rerun correctly, it
+  failed as it should.
+- **Fixed before commit:** a stray `cat` in a probe command waited for input and hung for two
+  minutes; stopped it. A missing key or model now stops the run once, before any request.
