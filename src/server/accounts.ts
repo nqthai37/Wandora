@@ -103,16 +103,21 @@ export async function profile(store: AppStore, user: string) {
     owner: string;
   }[];
   const group = groups.find((g) => g.id === row.active);
+  // Plain column names, renamed here: PostgreSQL folds an unquoted alias to
+  // lowercase, so `cap AS capVnd` reached the page as `capvnd` and the Group
+  // page crashed on the missing cap.
   const members = group
-    ? ((await store.all(
-        'SELECT "user" AS "userId",handle,cap AS capVnd,interests FROM participants JOIN users ON "user"=id WHERE trip=? ORDER BY "user"',
-        group.id,
-      )) as {
-        userId: string;
-        handle: string;
-        capVnd: number | null;
-        interests: string;
-      }[])
+    ? (
+        await store.all(
+          'SELECT "user",handle,cap,interests FROM participants JOIN users ON "user"=id WHERE trip=? ORDER BY "user"',
+          group.id,
+        )
+      ).map((r) => ({
+        userId: String(r.user),
+        handle: String(r.handle),
+        capVnd: r.cap === null || r.cap === undefined ? null : Number(r.cap),
+        interests: String(r.interests),
+      }))
     : [];
   return {
     user,

@@ -492,3 +492,23 @@ Changed the initial Gemini shortlist to show per-member scores, reasons and a ti
 ### Public deployment verification � 12 December 2026
 
 Created four demo accounts and checked the public Render app. Gemini returned ten ranked candidates and a four-stop draft. Direct API checks verified search filters, pin/remove behavior, draft privacy before Save, visibility after Save, repeated Save, cross-member cap refusal, and rejection of invented places/items, hours, travel time, and an over-budget edit. Render Free spun down and cleared its ephemeral SQLite file during verification. Recreated the group. Demo passwords are kept out of the public repository.
+
+### The Group page crashed on the live site — 12 December 2026
+
+Person A, with Claude Code, on Thái's part while he was away. Part: `profile()` in
+`src/server/accounts.ts`, test in `tests/groups.test.ts`.
+
+- **Found:** on https://wandora-pa3.onrender.com the Group page showed "This page couldn't load".
+  The console said `toLocaleString` of `undefined` inside a list. The account's profile, read in
+  the browser, listed the member's cap as `capvnd`, while the page reads `capVnd`. The query
+  named it `cap AS capVnd`. The live site now stores data in PostgreSQL, which folds an
+  unquoted alias to lowercase; locally SQLite keeps the spelling, so the existing group test and
+  every local run passed. The fix was first written against SQLite, then merged with the
+  PostgreSQL change on `main`.
+- **Changed:** the members query now selects plain column names (`user`, `handle`, `cap`,
+  `interests`) and names the fields in code, so the spelling no longer depends on the database. It was the only
+  camel-case alias left in the server's queries.
+- **Test, red first:** the new test wraps the database so it lowercases every column name, as
+  the live server did. Before the change it failed with `capvnd` and `userid`; after, it passes.
+- **Rejected - a guard in the page only.** Showing "No cap" when the field is missing would hide
+  a real cap, and the planner reads the same members.

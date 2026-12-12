@@ -27,3 +27,40 @@ it("joins by invitation and only the signed-in member changes their own cap", as
   ]);
   store.close();
 });
+it("lists members even when the database lowercases column aliases", async () => {
+  // PostgreSQL answered with `capvnd` instead of `capVnd`, and the Group page
+  // crashed on the missing cap. Simulate a database that lowercases names.
+  const store = new PlanStore(":memory:");
+  await setup(store);
+  const db = store.database;
+  const prepare = db.prepare.bind(db);
+  const lower = (row: unknown) =>
+    row &&
+    Object.fromEntries(
+      Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]),
+    );
+  db.prepare = ((sql: string) => {
+    const statement = prepare(sql);
+    return new Proxy(statement, {
+      get(target, key) {
+        if (key === "get")
+          return (...args: never[]) => lower(target.get(...args));
+        if (key === "all")
+          return (...args: never[]) => target.all(...args).map(lower);
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }) as typeof db.prepare;
+  db.prepare("INSERT INTO users(id,handle) VALUES (?,?)").run("a", "a");
+  await changeGroup(store, "a", {
+    action: "create",
+    name: "Trip",
+    amount: 500000,
+  });
+  await changeGroup(store, "a", { action: "cap", userId: "a", amount: 70000 });
+  expect((await profile(store, "a")).members).toEqual([
+    { userId: "a", handle: "a", capVnd: 70000, interests: "[]" },
+  ]);
+  store.close();
+});
