@@ -3,28 +3,35 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { authenticateSession } from "./session";
 import { createSaveHandler } from "./save";
-import { PlanStore } from "./store";
+import { PlanStore, SupabasePlanStore, type AppStore } from "./store";
 import { profile } from "../accounts";
 import { groupFields } from "../proposals";
 
-let store: PlanStore | undefined;
+let store: Promise<AppStore> | undefined;
 
-export function getStore(): PlanStore {
+export function getStore(): Promise<AppStore> {
   if (!store) {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (databaseUrl) {
+      store = SupabasePlanStore.connect(databaseUrl);
+      return store;
+    }
+    if (process.env.NODE_ENV === "production")
+      throw new Error("Configure DATABASE_URL for the production database.");
     // Persistent runtime data must not be traced into the deployment bundle.
     const path = resolve(
       /* turbopackIgnore: true */ process.env.PLAN_STORE_PATH ||
         ".data/plans.sqlite",
     );
     mkdirSync(dirname(path), { recursive: true });
-    store = new PlanStore(path);
+    store = Promise.resolve(new PlanStore(path));
   }
-  return store;
+  return store!;
 }
 
 export const savePlan = createSaveHandler({
-  currentGroup: (plan) => {
-    const account = profile(getStore(), plan.creatorId);
+  currentGroup: async (plan, store) => {
+    const account = await profile(store, plan.creatorId);
     return account.group?.id === plan.groupId ? groupFields(account) : null;
   },
   store: getStore,

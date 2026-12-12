@@ -13,6 +13,7 @@ COPY --from=build /app/.next ./.next
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/public ./public
 COPY --from=build /app/data ./data
+COPY --from=build /app/certs ./certs
 COPY --from=build /app/package.json ./package.json
 RUN mkdir -p /var/lib/wandora && chown -R node:node /var/lib/wandora /app/.next
 USER node

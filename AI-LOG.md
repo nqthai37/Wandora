@@ -488,3 +488,7 @@ stays as it was written.
 ### Browser candidate review � 12 December 2026
 
 Changed the initial Gemini shortlist to show per-member scores, reasons and a time-of-day frame before pinning. Both planning stages use one tool and time allowance. The recorded CLI evaluation predates this web change. Public verification is pending.
+
+### Public deployment verification � 12 December 2026
+
+Created four demo accounts and checked the public Render app. Gemini returned ten ranked candidates and a four-stop draft. Direct API checks verified search filters, pin/remove behavior, draft privacy before Save, visibility after Save, repeated Save, cross-member cap refusal, and rejection of invented places/items, hours, travel time, and an over-budget edit. Render Free spun down and cleared its ephemeral SQLite file during verification. Recreated the group. Demo passwords are kept out of the public repository.

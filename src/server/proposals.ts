@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { profile, RequestError, type Profile } from "./accounts";
 import { byId, catalog, minutes, travel } from "./catalog";
-import type { PlanStore } from "./plans/store";
+import type { AppStore } from "./plans/store";
 import type { Plan, Stop } from "./plans/types";
 import type { Weather } from "./product-validator";
 
@@ -47,12 +47,12 @@ export function dates(date: string, until: string) {
     new Date(start + i * 86400000).toISOString().slice(0, 10),
   );
 }
-export function prepareProposal(
-  store: PlanStore,
+export async function prepareProposal(
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
 ) {
-  const { group, members } = profile(store, user);
+  const { group, members } = await profile(store, user);
   if (!group) throw new RequestError("Select a group first.");
   const date = String(body.date),
     until = String(body.until || date),
@@ -77,23 +77,31 @@ export function prepareProposal(
   };
   return { proposal, group, members, days };
 }
-export function persistProposal(
-  store: PlanStore,
+export async function persistProposal(
+  store: AppStore,
   user: string,
   groupId: string,
   proposal: Proposal,
 ) {
-  store.database
-    .prepare("INSERT INTO proposals VALUES (?,?,?,?)")
-    .run(proposal.id, user, groupId, JSON.stringify(proposal));
+  await store.run(
+    "INSERT INTO proposals VALUES (?,?,?,?)",
+    proposal.id,
+    user,
+    groupId,
+    JSON.stringify(proposal),
+  );
   return proposal;
 }
-export function propose(
-  store: PlanStore,
+export async function propose(
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
 ) {
-  const { proposal, group, members, days } = prepareProposal(store, user, body);
+  const { proposal, group, members, days } = await prepareProposal(
+    store,
+    user,
+    body,
+  );
   const { origin, from, to } = proposal;
   const interests = new Set(
     members.flatMap((member) => JSON.parse(member.interests) as string[]),
@@ -133,10 +141,17 @@ export function propose(
   proposal.candidates = candidates;
   return persistProposal(store, user, group.id, proposal);
 }
-export function loadProposal(store: PlanStore, account: Profile, id: string) {
-  const row = store.database
-    .prepare("SELECT payload FROM proposals WHERE id=? AND owner=? AND trip=?")
-    .get(id, account.user, account.group?.id ?? "");
+export async function loadProposal(
+  store: AppStore,
+  account: Profile,
+  id: string,
+) {
+  const row = await store.get(
+    "SELECT payload FROM proposals WHERE id=? AND owner=? AND trip=?",
+    id,
+    account.user,
+    account.group?.id ?? "",
+  );
   if (!row) throw new RequestError("Proposal not found.", 404);
   return JSON.parse(String(row.payload)) as Proposal;
 }
@@ -171,14 +186,14 @@ export function selection(p: Proposal, body: Record<string, unknown>) {
     throw new RequestError("A pinned place cannot be removed.");
   return { pinned, removed };
 }
-export function confirm(
-  store: PlanStore,
+export async function confirm(
+  store: AppStore,
   account: Profile,
   p: Proposal,
   body: Record<string, unknown>,
   weather: Weather,
   generated?: Stop[],
-): Plan {
+): Promise<Plan> {
   const { pinned, removed } = selection(p, body);
   const ids = p.candidates.map((c) => c.id);
   const fields = groupFields(account);
@@ -250,9 +265,11 @@ export function confirm(
       "The selected stops do not fit. Change the pins or hours.",
       422,
     );
-  store.database
-    .prepare("UPDATE proposals SET payload=? WHERE id=?")
-    .run(JSON.stringify({ ...p, pinned, removed }), p.id);
+  await store.run(
+    "UPDATE proposals SET payload=? WHERE id=?",
+    JSON.stringify({ ...p, pinned, removed }),
+    p.id,
+  );
   return {
     ...fields,
     id: p.id,

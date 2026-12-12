@@ -17,30 +17,34 @@ import {
 import { checkedData, forecast, type Weather } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
-import type { PlanStore } from "./plans/store";
+import type { AppStore } from "./plans/store";
 import type { Plan } from "./plans/types";
 
-export function readPlans(
-  store: PlanStore,
+export async function readPlans(
+  store: AppStore,
   user: string,
   _body: unknown,
   url: URL,
 ) {
-  const { group } = profile(store, user);
+  const { group } = await profile(store, user);
   if (!group) return [];
   const id = url.searchParams.get("id");
-  const rows = store.database
-    .prepare(
-      `SELECT json_extract(payload,'$.plan') AS plan FROM plans
-WHERE json_extract(payload,'$.plan.groupId')=? AND
-(json_extract(payload,'$.plan.state')='saved' OR json_extract(payload,'$.plan.creatorId')=?)
-AND (? IS NULL OR id=?) ORDER BY rowid DESC`,
-    )
-    .all(group.id, user, id, id);
-  return rows.map((row) => JSON.parse(String(row.plan)) as Plan);
+  const rows = await store.all(
+    `SELECT payload FROM plans
+WHERE group_id=? AND
+(state='saved' OR creator_id=?)
+AND (? IS NULL OR id=?) ORDER BY created_at DESC`,
+    group.id,
+    user,
+    id,
+    id,
+  );
+  return rows.map(
+    (row) => (JSON.parse(String(row.payload)) as { plan: Plan }).plan,
+  );
 }
 export async function review(
-  store: PlanStore,
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
   getWeather: () => Promise<Weather> = forecast,
@@ -52,8 +56,8 @@ export async function review(
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
   const id = String(body.id);
-  const before = profile(store, user);
-  const candidate = loadProposal(store, before, id);
+  const before = await profile(store, user);
+  const candidate = await loadProposal(store, before, id);
   const resumed = Date.now();
   const weather = await getWeather();
   let generated: Plan["stops"] | undefined;
@@ -119,14 +123,14 @@ export async function review(
       ),
     }));
   }
-  return store.transaction(() => {
-    const account = profile(store, user);
-    const proposal = loadProposal(store, account, id);
+  return store.transaction(async (tx) => {
+    const account = await profile(tx, user);
+    const proposal = await loadProposal(tx, account, id);
     let plan: Plan;
     if (body.action === "confirm") {
-      plan = confirm(store, account, proposal, body, weather, generated);
+      plan = await confirm(tx, account, proposal, body, weather, generated);
     } else {
-      const current = store.getPlan(id)?.plan;
+      const current = (await tx.getPlan(id))?.plan;
       if (
         !current ||
         current.creatorId !== user ||
@@ -204,7 +208,7 @@ export async function review(
           byId.get(id)?.menu.find((m) => m.id === item)?.priceVnd,
       },
     );
-    store.putPlan({ plan, data });
+    await tx.putPlan({ plan, data });
     return { plan, cost, errors, warning };
   });
 }
