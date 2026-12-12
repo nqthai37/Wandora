@@ -214,6 +214,18 @@ export class SupabasePlanStore implements AppStore {
       `);
       return store;
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String(error.code)
+          : undefined;
+      console.error("Supabase PostgreSQL initialization failed", {
+        code,
+        message: message.replace(
+          /postgresql:\/\/\S+/g,
+          "[redacted database URL]",
+        ),
+      });
       await pool.end();
       throw error;
     }
