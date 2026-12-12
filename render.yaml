@@ -2,19 +2,15 @@ services:
   - type: web
     name: wandora-pa3
     runtime: docker
-    branch: integration/pa3
+    branch: main
     region: singapore
-    plan: 0.5c-512mb
+    plan: free
     numInstances: 1
     healthCheckPath: /api/health
     autoDeployTrigger: "off"
-    disk:
-      name: wandora-sqlite
-      mountPath: /var/lib/wandora
-      sizeGB: 1
     envVars:
-      - key: PLAN_STORE_PATH
-        value: /var/lib/wandora/plans.sqlite
+      - key: DATABASE_URL
+        sync: false
       - key: AUTH_SESSION_SECRET
         generateValue: true
       - key: GEMINI_MODEL
