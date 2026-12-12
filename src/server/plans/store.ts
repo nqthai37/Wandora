@@ -1,5 +1,7 @@
 import "server-only";
+import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { resolve } from "node:path";
 import {
   Pool,
   types as pgTypes,
@@ -165,8 +167,13 @@ export class SupabasePlanStore implements AppStore {
   ) {}
 
   static async connect(connectionString: string): Promise<SupabasePlanStore> {
+    const ca = readFileSync(
+      resolve(process.cwd(), "certs/supabase-root-2021.crt"),
+      "utf8",
+    );
     const pool = new Pool({
       connectionString,
+      ssl: { ca },
       max: 3,
       types: {
         getTypeParser(oid, format) {
