@@ -193,8 +193,8 @@ export class SupabasePlanStore implements AppStore {
           budget BIGINT NOT NULL, owner TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS participants (
-          trip TEXT NOT NULL, user TEXT NOT NULL, cap BIGINT,
-          PRIMARY KEY (trip, user)
+          trip TEXT NOT NULL, "user" TEXT NOT NULL, cap BIGINT,
+          PRIMARY KEY (trip, "user")
         );
         CREATE TABLE IF NOT EXISTS proposals (
           id TEXT PRIMARY KEY, owner TEXT NOT NULL, trip TEXT NOT NULL, payload TEXT NOT NULL

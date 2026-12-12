@@ -21,7 +21,7 @@ export async function setup(store: AppStore) {
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, handle TEXT NOT NULL, salt TEXT, digest TEXT, interests TEXT NOT NULL DEFAULT '[]', active TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS users_handle_lower ON users (lower(handle));
 CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, name TEXT NOT NULL, invite TEXT UNIQUE NOT NULL, budget BIGINT NOT NULL, owner TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS participants(trip TEXT NOT NULL, user TEXT NOT NULL, cap BIGINT, PRIMARY KEY(trip,user));
+CREATE TABLE IF NOT EXISTS participants(trip TEXT NOT NULL, "user" TEXT NOT NULL, cap BIGINT, PRIMARY KEY(trip,"user"));
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, owner TEXT NOT NULL, trip TEXT NOT NULL, payload TEXT NOT NULL);
 `);
 }
@@ -93,7 +93,7 @@ export async function profile(store: AppStore, user: string) {
   );
   if (!row) throw new RequestError("Please sign in.", 401);
   const groups = (await store.all(
-    "SELECT id,name,invite,budget,owner FROM trips JOIN participants ON trip=id WHERE user=?",
+    'SELECT id,name,invite,budget,owner FROM trips JOIN participants ON trip=id WHERE "user"=?',
     user,
   )) as {
     id: string;
@@ -105,7 +105,7 @@ export async function profile(store: AppStore, user: string) {
   const group = groups.find((g) => g.id === row.active);
   const members = group
     ? ((await store.all(
-        "SELECT user AS userId,handle,cap AS capVnd,interests FROM participants JOIN users ON user=id WHERE trip=? ORDER BY user",
+        'SELECT "user" AS "userId",handle,cap AS capVnd,interests FROM participants JOIN users ON "user"=id WHERE trip=? ORDER BY "user"',
         group.id,
       )) as {
         userId: string;
@@ -174,7 +174,7 @@ export async function changeGroup(
         if (amount !== null && !money)
           throw new RequestError("Enter a cap in whole VND.");
         await tx.run(
-          "UPDATE participants SET cap=? WHERE trip=? AND user=?",
+          'UPDATE participants SET cap=? WHERE trip=? AND "user"=?',
           amount === null ? null : Number(amount),
           group.id,
           user,
@@ -213,7 +213,7 @@ export async function changeGroup(
     }
     if (id) {
       await tx.run(
-        "INSERT INTO participants(trip,user) VALUES (?,?) ON CONFLICT DO NOTHING",
+        'INSERT INTO participants(trip,"user") VALUES (?,?) ON CONFLICT DO NOTHING',
         id,
         user,
       );
