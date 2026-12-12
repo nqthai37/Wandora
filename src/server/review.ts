@@ -1,5 +1,6 @@
 import "server-only";
 import { profile, RequestError } from "./accounts";
+import { proposeWithAgent } from "./candidate-review";
 import { byId } from "./catalog";
 import { geminiFromEnv } from "./agent/gemini-client";
 import { planTrip } from "./agent/plan-trip";
@@ -44,16 +45,20 @@ export async function review(
   body: Record<string, unknown>,
   getWeather: () => Promise<Weather> = forecast,
 ) {
-  if (body.action === "propose") return propose(store, user, body);
+  if (body.action === "propose")
+    return body.mode === "agent"
+      ? proposeWithAgent(store, user, body)
+      : propose(store, user, body);
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
   const id = String(body.id);
   const before = profile(store, user);
   const candidate = loadProposal(store, before, id);
+  const resumed = Date.now();
   const weather = await getWeather();
   let generated: Plan["stops"] | undefined;
   let warning: string | null = null;
-  if (body.action === "confirm" && body.mode === "agent") {
+  if (body.action === "confirm" && (candidate.usage || body.mode === "agent")) {
     const { pinned, removed } = selection(candidate, body);
     if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL)
       throw new RequestError(
@@ -84,9 +89,14 @@ export async function review(
         to: candidate.to,
         startingPoint: candidate.origin,
       },
+      priorUsage: {
+        toolCalls: candidate.usage?.toolCalls ?? 0,
+        elapsedMs: (candidate.usage?.elapsedMs ?? 0) + Date.now() - resumed,
+      },
       catalog,
       model: geminiFromEnv(),
       selection: {
+        frame: candidate.frame,
         allowed: candidate.candidates
           .map((c) => c.id)
           .filter((id) => !removed.includes(id)),

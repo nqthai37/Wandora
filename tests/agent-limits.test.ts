@@ -309,3 +309,22 @@ describe("session, not the model, names the user and group", () => {
     expect(seen).toEqual([session]);
   });
 });
+
+it("deducts time and tool calls spent on the candidate screen", async () => {
+  const model = scripted([toolTurn(10)]);
+  const runTool = vi.fn(okTool);
+  const result = await runAgent(
+    input(model, { runTool, priorUsage: { toolCalls: 3, elapsedMs: 1000 } }),
+  );
+  expect(result.limit).toBe("tool-calls");
+  expect(runTool).toHaveBeenCalledTimes(9);
+  const expired = scripted([draftTurn("late")]);
+  expect(
+    (
+      await runAgent(
+        input(expired, { priorUsage: { toolCalls: 3, elapsedMs: 90000 } }),
+      )
+    ).limit,
+  ).toBe("time");
+  expect(expired.calls).toBe(0);
+});

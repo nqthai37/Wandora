@@ -63,7 +63,8 @@ export async function planTrip(input: {
   trip: GroupTrip;
   catalog: Catalog;
   model: ModelClient;
-  selection?: { allowed: string[]; pinned: string[] };
+  priorUsage?: { elapsedMs: number; toolCalls: number };
+  selection?: { allowed: string[]; pinned: string[]; frame?: string };
 }): Promise<TripDraft> {
   const { session, trip } = input;
   if (!session.userId) throw new Error("Planning needs a signed-in user.");
@@ -109,6 +110,7 @@ export async function planTrip(input: {
 
   const result = await runAgent({
     model: input.model,
+    priorUsage: input.priorUsage,
     runTool: createToolRunner({
       tools: createToolHandlers(ctx),
       log: () => {},

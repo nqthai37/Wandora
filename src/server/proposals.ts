@@ -14,6 +14,12 @@ export type Proposal = {
   to: string;
   origin: string;
   candidates: { id: string; score: number; reason: string }[];
+  frame?: string;
+  memberScores?: Record<
+    string,
+    { userId: string; score: number; reason: string }[]
+  >;
+  usage?: { elapsedMs: number; toolCalls: number };
   pinned?: string[];
   removed?: string[];
 };
@@ -41,7 +47,7 @@ export function dates(date: string, until: string) {
     new Date(start + i * 86400000).toISOString().slice(0, 10),
   );
 }
-export function propose(
+export function prepareProposal(
   store: PlanStore,
   user: string,
   body: Record<string, unknown>,
@@ -60,6 +66,35 @@ export function propose(
     from >= to
   )
     throw new RequestError("Choose a starting place and valid hours.");
+  const proposal: Proposal = {
+    id: randomUUID(),
+    origin,
+    date,
+    until,
+    from,
+    to,
+    candidates: [],
+  };
+  return { proposal, group, members, days };
+}
+export function persistProposal(
+  store: PlanStore,
+  user: string,
+  groupId: string,
+  proposal: Proposal,
+) {
+  store.database
+    .prepare("INSERT INTO proposals VALUES (?,?,?,?)")
+    .run(proposal.id, user, groupId, JSON.stringify(proposal));
+  return proposal;
+}
+export function propose(
+  store: PlanStore,
+  user: string,
+  body: Record<string, unknown>,
+) {
+  const { proposal, group, members, days } = prepareProposal(store, user, body);
+  const { origin, from, to } = proposal;
   const interests = new Set(
     members.flatMap((member) => JSON.parse(member.interests) as string[]),
   );
@@ -95,19 +130,8 @@ export function propose(
     throw new RequestError(
       "Try a wider time window for at least eight places.",
     );
-  const proposal: Proposal = {
-    id: randomUUID(),
-    origin,
-    date,
-    until,
-    from,
-    to,
-    candidates,
-  };
-  store.database
-    .prepare("INSERT INTO proposals VALUES (?,?,?,?)")
-    .run(proposal.id, user, group.id, JSON.stringify(proposal));
-  return proposal;
+  proposal.candidates = candidates;
+  return persistProposal(store, user, group.id, proposal);
 }
 export function loadProposal(store: PlanStore, account: Profile, id: string) {
   const row = store.database

@@ -53,7 +53,11 @@ export default function Planner({
             const input = Object.fromEntries(new FormData(e.currentTarget));
             void run(async () =>
               setProposal(
-                await api("planner", "POST", { action: "propose", ...input }),
+                await api("planner", "POST", {
+                  action: "propose",
+                  mode,
+                  ...input,
+                }),
               ),
             );
           }}
@@ -89,11 +93,6 @@ export default function Planner({
               ))}
             </select>
           </label>
-          <button disabled={busy}>Find places</button>
-        </form>
-      ) : !result ? (
-        <>
-          <h2>Choose your stops</h2>
           <label>
             Schedule builder
             <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -101,10 +100,17 @@ export default function Planner({
               <option value="manual">Automatic timetable without AI</option>
             </select>
           </label>
+          <button disabled={busy}>Find places</button>
+        </form>
+      ) : !result ? (
+        <>
+          <h2>Choose your stops</h2>
+
           <p>
             Suggestions use group interests and travel time. Pin must-see places
             or remove ones to skip.
           </p>
+          {proposal.frame && <p>{proposal.frame}</p>}
           {proposal.candidates.map((c) => (
             <div key={c.id} className="row stop">
               <div>
@@ -112,6 +118,11 @@ export default function Planner({
                   {get(c.id).name} · {c.score}/10
                 </b>
                 <p>{c.reason}</p>
+                {proposal.memberScores?.[c.id]?.map((m) => (
+                  <p key={m.userId}>
+                    {member(m.userId)} � {m.score}/10 � {m.reason}
+                  </p>
+                ))}
               </div>
               <div>
                 {["Pin", "Remove"].map((action) => (

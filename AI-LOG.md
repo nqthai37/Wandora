@@ -484,3 +484,7 @@ calls, 2 repair rounds in total. `prompts.jsonl` holds 12 request prompts and 2 
 none has an email address or a name field. Cost per plan about $0.009 (27,469 input and 324
 output tokens on average), in the README. The README now points at this run; the earlier one
 stays as it was written.
+
+### Browser candidate review � 12 December 2026
+
+Changed the initial Gemini shortlist to show per-member scores, reasons and a time-of-day frame before pinning. Both planning stages use one tool and time allowance. The recorded CLI evaluation predates this web change. Public verification is pending.
