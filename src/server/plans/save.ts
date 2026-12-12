@@ -1,16 +1,17 @@
 import "server-only";
 import { problem } from "./problems";
-import type { PlanStore } from "./store";
+import type { AppStore } from "./store";
 import type { Actor, FieldError, Plan, SaveReceipt } from "./types";
 import { validatePlan } from "./validate";
 
 export type SaveDependencies = {
-  store: () => PlanStore;
+  store: () => AppStore | Promise<AppStore>;
   authenticate: (request: Request) => Actor | null;
   now: () => Date;
   currentGroup?: (
     plan: Plan,
-  ) => Pick<Plan, "members" | "groupBudgetVnd"> | null;
+    store: AppStore,
+  ) => Promise<Pick<Plan, "members" | "groupBudgetVnd"> | null>;
 };
 export type SaveContext = { params: Promise<{ planId: string }> };
 
@@ -65,8 +66,8 @@ export function createSaveHandler(deps: SaveDependencies) {
           instance,
           "No plan exists with this identifier.",
         );
-      const store = deps.store();
-      const existing = store.getPlan(planId);
+      const store = await deps.store();
+      const existing = await store.getPlan(planId);
       if (!existing)
         return problem(
           "not-found",
@@ -153,8 +154,8 @@ export function createSaveHandler(deps: SaveDependencies) {
       };
       const fingerprint = JSON.stringify({ expectedVersion, confirmed });
       const scope = JSON.stringify([actor.userId, planId, key]);
-      return store.transaction(() => {
-        const current = store.getPlan(planId);
+      return await store.transaction(async (tx) => {
+        const current = await tx.getPlan(planId);
         if (!current)
           return problem(
             "not-found",
@@ -167,7 +168,7 @@ export function createSaveHandler(deps: SaveDependencies) {
             instance,
             "Only the draft creator who still belongs to its group may save.",
           );
-        const saved = store.getReceipt(scope);
+        const saved = await tx.getReceipt(scope);
         if (saved) {
           if (saved.fingerprint !== fingerprint)
             return problem(
@@ -192,7 +193,7 @@ export function createSaveHandler(deps: SaveDependencies) {
             "Refetch and review the current draft before saving.",
           );
         if (current.data.source === "published" && deps.currentGroup) {
-          const group = deps.currentGroup(current.plan);
+          const group = await deps.currentGroup(current.plan, tx);
           if (
             !group ||
             JSON.stringify(group.members) !==
@@ -225,7 +226,7 @@ export function createSaveHandler(deps: SaveDependencies) {
         };
         current.plan.version = receipt.version;
         current.plan.state = "saved";
-        store.publish(current, scope, fingerprint, receipt);
+        await tx.publish(current, scope, fingerprint, receipt);
         return Response.json(receipt, {
           headers: { "Cache-Control": "no-store" },
         });

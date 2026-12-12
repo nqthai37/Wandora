@@ -5,7 +5,7 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
-import type { PlanStore } from "./plans/store";
+import type { AppStore } from "./plans/store";
 import { authenticateSession, signSession } from "./plans/session";
 
 export class RequestError extends Error {
@@ -16,12 +16,13 @@ export class RequestError extends Error {
     super(message);
   }
 }
-export function setup(store: PlanStore) {
-  store.database.exec(`
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, handle TEXT UNIQUE COLLATE NOCASE, salt TEXT, digest TEXT, interests TEXT DEFAULT '[]', active TEXT);
-CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, name TEXT, invite TEXT UNIQUE, budget INTEGER, owner TEXT);
-CREATE TABLE IF NOT EXISTS participants(trip TEXT, user TEXT, cap INTEGER, PRIMARY KEY(trip,user));
-CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, owner TEXT, trip TEXT, payload TEXT);
+export async function setup(store: AppStore) {
+  await store.exec(`
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, handle TEXT NOT NULL, salt TEXT, digest TEXT, interests TEXT NOT NULL DEFAULT '[]', active TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS users_handle_lower ON users (lower(handle));
+CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, name TEXT NOT NULL, invite TEXT UNIQUE NOT NULL, budget BIGINT NOT NULL, owner TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS participants(trip TEXT NOT NULL, "user" TEXT NOT NULL, cap BIGINT, PRIMARY KEY(trip,"user"));
+CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, owner TEXT NOT NULL, trip TEXT NOT NULL, payload TEXT NOT NULL);
 `);
 }
 export function secret() {
@@ -35,8 +36,8 @@ export function actor(request: Request) {
   if (!user) throw new RequestError("Please sign in.", 401);
   return user.userId;
 }
-export function login(
-  store: PlanStore,
+export async function login(
+  store: AppStore,
   handle: string,
   password: string,
   register: boolean,
@@ -52,24 +53,22 @@ export function login(
     throw new RequestError(
       "Use a 3–32 character username and an 8–128 character password.",
     );
-  const db = store.database;
   if (register) {
     const salt = randomBytes(16).toString("hex");
-    const record = db
-      .prepare(
-        "INSERT OR IGNORE INTO users(id,handle,salt,digest) VALUES (?,?,?,?)",
-      )
-      .run(
-        randomUUID(),
-        handle,
-        salt,
-        scryptSync(password, salt, 64).toString("hex"),
-      );
-    if (!record.changes) throw new RequestError("Username taken.", 409);
+    const record = await store.run(
+      "INSERT INTO users(id,handle,salt,digest) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+      randomUUID(),
+      handle,
+      salt,
+      scryptSync(password, salt, 64).toString("hex"),
+    );
+    if (!("changes" in record ? record.changes : record.rowCount))
+      throw new RequestError("Username taken.", 409);
   }
-  const row = db
-    .prepare("SELECT id,salt,digest FROM users WHERE handle=?")
-    .get(handle);
+  const row = await store.get(
+    "SELECT id,salt,digest FROM users WHERE lower(handle)=lower(?)",
+    handle,
+  );
   if (
     !row ||
     !timingSafeEqual(
@@ -87,17 +86,16 @@ export function login(
     key,
   );
 }
-export function profile(store: PlanStore, user: string) {
-  const db = store.database;
-  const row = db
-    .prepare("SELECT handle,active,interests FROM users WHERE id=?")
-    .get(user);
+export async function profile(store: AppStore, user: string) {
+  const row = await store.get(
+    "SELECT handle,active,interests FROM users WHERE id=?",
+    user,
+  );
   if (!row) throw new RequestError("Please sign in.", 401);
-  const groups = db
-    .prepare(
-      "SELECT id,name,invite,budget,owner FROM trips JOIN participants ON trip=id WHERE user=?",
-    )
-    .all(user) as {
+  const groups = (await store.all(
+    'SELECT id,name,invite,budget,owner FROM trips JOIN participants ON trip=id WHERE "user"=?',
+    user,
+  )) as {
     id: string;
     name: string;
     invite: string;
@@ -106,11 +104,10 @@ export function profile(store: PlanStore, user: string) {
   }[];
   const group = groups.find((g) => g.id === row.active);
   const members = group
-    ? (db
-        .prepare(
-          "SELECT user AS userId,handle,cap AS capVnd,interests FROM participants JOIN users ON user=id WHERE trip=? ORDER BY user",
-        )
-        .all(group.id) as {
+    ? ((await store.all(
+        'SELECT "user" AS "userId",handle,cap AS capVnd,interests FROM participants JOIN users ON "user"=id WHERE trip=? ORDER BY "user"',
+        group.id,
+      )) as {
         userId: string;
         handle: string;
         capVnd: number | null;
@@ -126,15 +123,14 @@ export function profile(store: PlanStore, user: string) {
     members,
   };
 }
-export type Profile = ReturnType<typeof profile>;
-export function changeGroup(
-  store: PlanStore,
+export type Profile = Awaited<ReturnType<typeof profile>>;
+export async function changeGroup(
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
 ) {
-  const db = store.database;
-  return store.transaction(() => {
-    const { group, groups } = profile(store, user);
+  return store.transaction(async (tx) => {
+    const { group, groups } = await profile(tx, user);
     const amount = body.amount;
     const money = Number.isSafeInteger(amount) && Number(amount) >= 0;
     let id;
@@ -148,7 +144,8 @@ export function changeGroup(
         )
           throw new RequestError("Enter a group name and budget in whole VND.");
         id = randomUUID();
-        db.prepare("INSERT INTO trips VALUES (?,?,?,?,?)").run(
+        await tx.run(
+          "INSERT INTO trips VALUES (?,?,?,?,?)",
           id,
           body.name.trim(),
           randomBytes(18).toString("hex"),
@@ -158,9 +155,10 @@ export function changeGroup(
         break;
       }
       case "join": {
-        const trip = db
-          .prepare("SELECT id FROM trips WHERE invite=?")
-          .get(String(body.invite));
+        const trip = await tx.get(
+          "SELECT id FROM trips WHERE invite=?",
+          String(body.invite),
+        );
         if (!trip) throw new RequestError("Invalid invitation.", 404);
         id = String(trip.id);
         break;
@@ -175,7 +173,8 @@ export function changeGroup(
           throw new RequestError("You can only change your own cap.", 403);
         if (amount !== null && !money)
           throw new RequestError("Enter a cap in whole VND.");
-        db.prepare("UPDATE participants SET cap=? WHERE trip=? AND user=?").run(
+        await tx.run(
+          'UPDATE participants SET cap=? WHERE trip=? AND "user"=?',
           amount === null ? null : Number(amount),
           group.id,
           user,
@@ -188,7 +187,8 @@ export function changeGroup(
             403,
           );
         if (!money) throw new RequestError("Enter a budget in whole VND.");
-        db.prepare("UPDATE trips SET budget=? WHERE id=?").run(
+        await tx.run(
+          "UPDATE trips SET budget=? WHERE id=?",
           Number(amount),
           group.id,
         );
@@ -202,7 +202,8 @@ export function changeGroup(
           body.values.length > 20
         )
           throw new RequestError("Invalid interests.");
-        db.prepare("UPDATE users SET interests=? WHERE id=?").run(
+        await tx.run(
+          "UPDATE users SET interests=? WHERE id=?",
           JSON.stringify(body.values),
           user,
         );
@@ -211,11 +212,13 @@ export function changeGroup(
         throw new RequestError("Unknown group action.");
     }
     if (id) {
-      db.prepare(
-        "INSERT OR IGNORE INTO participants(trip,user) VALUES (?,?)",
-      ).run(id, user);
-      db.prepare("UPDATE users SET active=? WHERE id=?").run(id, user);
+      await tx.run(
+        'INSERT INTO participants(trip,"user") VALUES (?,?) ON CONFLICT DO NOTHING',
+        id,
+        user,
+      );
+      await tx.run("UPDATE users SET active=? WHERE id=?", id, user);
     }
-    return profile(store, user);
+    return profile(tx, user);
   });
 }

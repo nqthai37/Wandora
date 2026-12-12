@@ -8,25 +8,27 @@ import { createSaveHandler } from "@/server/plans/save";
 import { frozen } from "@/server/catalog";
 it("honors pins and removals, refuses invalid edits, and exposes one saved plan to a second account", async () => {
   const store = new PlanStore(":memory:");
-  setup(store);
+  await setup(store);
   for (const user of ["a", "b"])
     store.database
       .prepare("INSERT INTO users(id,handle) VALUES (?,?)")
       .run(user, user);
-  const group = changeGroup(store, "a", {
-    action: "create",
-    name: "Trip",
-    amount: 10000000,
-  }).group!;
-  changeGroup(store, "b", { action: "join", invite: group.invite });
-  const p = propose(store, "a", {
+  const group = (
+    await changeGroup(store, "a", {
+      action: "create",
+      name: "Trip",
+      amount: 10000000,
+    })
+  ).group!;
+  await changeGroup(store, "b", { action: "join", invite: group.invite });
+  const p = await propose(store, "a", {
     date: "2026-12-14",
     from: "08:00",
     to: "19:00",
     origin: "p001",
   });
   const url = new URL("https://local/api/planner?id=" + p.id);
-  expect(readPlans(store, "b", {}, url)).toEqual([]);
+  expect(await readPlans(store, "b", {}, url)).toEqual([]);
   const weather = async () => frozen;
   const removed = p.candidates[1].id;
   const result = await review(
@@ -44,7 +46,7 @@ it("honors pins and removals, refuses invalid edits, and exposes one saved plan 
   if (!("plan" in result)) throw new Error("Missing draft");
   expect(result.plan.stops.map((s) => s.placeId)).toContain("p001");
   expect(result.plan.stops.map((s) => s.placeId)).not.toContain(removed);
-  expect(readPlans(store, "b", {}, url)).toEqual([]);
+  expect(await readPlans(store, "b", {}, url)).toEqual([]);
   const stops = structuredClone(result.plan.stops);
   stops[0].selections[0].itemId = "invented";
   await expect(
@@ -74,6 +76,6 @@ it("honors pins and removals, refuses invalid edits, and exposes one saved plan 
     );
     expect(response.status).toBe(200);
   }
-  expect(readPlans(store, "b", {}, url)).toHaveLength(1);
+  expect(await readPlans(store, "b", {}, url)).toHaveLength(1);
   store.close();
 });

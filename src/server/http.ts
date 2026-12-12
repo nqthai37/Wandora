@@ -1,8 +1,8 @@
 import { actor, RequestError, setup } from "./accounts";
 import { getStore } from "./plans/runtime";
-import type { PlanStore } from "./plans/store";
+import type { AppStore } from "./plans/store";
 type Handler = (
-  store: PlanStore,
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
   url: URL,
@@ -10,8 +10,8 @@ type Handler = (
 export function endpoint(handle: Handler, anonymous = false) {
   return async function (request: Request) {
     try {
-      const store = getStore();
-      setup(store);
+      const store = await getStore();
+      await setup(store);
       const user = anonymous ? "" : actor(request);
       const body =
         request.method === "GET" ? {} : await request.json().catch(() => null);
