@@ -9,8 +9,8 @@ services:
     healthCheckPath: /api/health
     autoDeployTrigger: "off"
     envVars:
-      - key: PLAN_STORE_PATH
-        value: /tmp/wandora/plans.sqlite
+      - key: DATABASE_URL
+        sync: false
       - key: AUTH_SESSION_SECRET
         generateValue: true
       - key: GEMINI_MODEL

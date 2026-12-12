@@ -1,24 +1,80 @@
 import "server-only";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import {
+  Pool,
+  types as pgTypes,
+  type PoolClient,
+  type QueryResultRow,
+} from "pg";
 import type { PlanRecord, SaveReceipt } from "./types";
 
-export class PlanStore {
+const TABLES = `
+  CREATE TABLE IF NOT EXISTS plans (
+    id TEXT PRIMARY KEY, payload TEXT NOT NULL, group_id TEXT, creator_id TEXT,
+    state TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS receipts (
+    scope TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, payload TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS snapshots (
+    plan_id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
+    PRIMARY KEY (plan_id, version)
+  );
+`;
+
+export class PlanStore implements AppStore {
   readonly database: DatabaseSync;
+  private transactionTail: Promise<void> = Promise.resolve();
 
   constructor(path: string) {
     this.database = new DatabaseSync(path);
     this.database.exec(`
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS receipts (
-        scope TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, payload TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS snapshots (
-        plan_id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
-        PRIMARY KEY (plan_id, version)
-      );
+      ${TABLES}
     `);
+    for (const column of [
+      "group_id TEXT",
+      "creator_id TEXT",
+      "state TEXT",
+      "created_at TEXT",
+    ]) {
+      try {
+        this.database.exec(`ALTER TABLE plans ADD COLUMN ${column}`);
+      } catch {
+        // The column already exists in databases initialized by this version.
+      }
+    }
+    this.database.exec(`
+      UPDATE plans SET
+        group_id = COALESCE(group_id, json_extract(payload, '$.plan.groupId')),
+        creator_id = COALESCE(creator_id, json_extract(payload, '$.plan.creatorId')),
+        state = COALESCE(state, json_extract(payload, '$.plan.state'))
+      WHERE group_id IS NULL OR creator_id IS NULL OR state IS NULL;
+    `);
+  }
+
+  async exec(sql: string): Promise<void> {
+    this.database.exec(sql);
+  }
+
+  async run(sql: string, ...args: unknown[]) {
+    return this.database.prepare(sql).run(...(args as SQLInputValue[]));
+  }
+
+  async all<T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T[]> {
+    return this.database.prepare(sql).all(...(args as SQLInputValue[])) as T[];
+  }
+
+  async get<T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T | undefined> {
+    return this.database.prepare(sql).get(...(args as SQLInputValue[])) as
+      T | undefined;
   }
 
   getPlan(id: string): PlanRecord | undefined {
@@ -28,13 +84,20 @@ export class PlanStore {
     return row ? (JSON.parse(String(row.payload)) as PlanRecord) : undefined;
   }
 
-  // Internal draft/group integration adapter; never exposed as a public route.
   putPlan(record: PlanRecord): void {
     this.database
       .prepare(
-        "INSERT INTO plans(id, payload) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload",
+        `INSERT INTO plans(id, payload, group_id, creator_id, state) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, group_id = excluded.group_id,
+       creator_id = excluded.creator_id, state = excluded.state, created_at = CURRENT_TIMESTAMP`,
       )
-      .run(record.plan.id, JSON.stringify(record));
+      .run(
+        record.plan.id,
+        JSON.stringify(record),
+        record.plan.groupId,
+        record.plan.creatorId,
+        record.plan.state,
+      );
   }
 
   getReceipt(
@@ -70,19 +133,229 @@ export class PlanStore {
       .run(scope, fingerprint, JSON.stringify(receipt));
   }
 
-  transaction<T>(work: () => T): T {
-    this.database.exec("BEGIN IMMEDIATE");
+  async transaction<T>(work: (store: AppStore) => Promise<T>): Promise<T> {
+    let release!: () => void;
+    const previous = this.transactionTail;
+    this.transactionTail = new Promise<void>((resolve) => (release = resolve));
+    await previous;
+    let begun = false;
     try {
-      const result = work();
+      this.database.exec("BEGIN IMMEDIATE");
+      begun = true;
+      const result = await work(this);
       this.database.exec("COMMIT");
       return result;
     } catch (error) {
-      this.database.exec("ROLLBACK");
+      if (begun) this.database.exec("ROLLBACK");
       throw error;
+    } finally {
+      release();
     }
   }
 
   close(): void {
     this.database.close();
   }
+}
+
+export class SupabasePlanStore implements AppStore {
+  private constructor(
+    private readonly pool: Pool,
+    private readonly client: Pool | PoolClient,
+  ) {}
+
+  static async connect(connectionString: string): Promise<SupabasePlanStore> {
+    const pool = new Pool({
+      connectionString,
+      max: 3,
+      types: {
+        getTypeParser(oid, format) {
+          if (oid === 20) return (value: string) => Number(value);
+          return pgTypes.getTypeParser(oid, format);
+        },
+      },
+    });
+    const store = new SupabasePlanStore(pool, pool);
+    try {
+      await store.exec(TABLES);
+      await store.exec(`
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS group_id TEXT;
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS creator_id TEXT;
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS state TEXT;
+        CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY, handle TEXT NOT NULL, salt TEXT, digest TEXT,
+          interests TEXT NOT NULL DEFAULT '[]', active TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS users_handle_lower ON users (lower(handle));
+        CREATE TABLE IF NOT EXISTS trips (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, invite TEXT UNIQUE NOT NULL,
+          budget BIGINT NOT NULL, owner TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS participants (
+          trip TEXT NOT NULL, user TEXT NOT NULL, cap BIGINT,
+          PRIMARY KEY (trip, user)
+        );
+        CREATE TABLE IF NOT EXISTS proposals (
+          id TEXT PRIMARY KEY, owner TEXT NOT NULL, trip TEXT NOT NULL, payload TEXT NOT NULL
+        );
+      `);
+      await store.exec(`
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS group_id TEXT;
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS creator_id TEXT;
+        ALTER TABLE plans ADD COLUMN IF NOT EXISTS state TEXT;
+      `);
+      await store.exec(`
+        UPDATE plans SET
+          group_id = COALESCE(group_id, payload::jsonb #>> '{plan,groupId}'),
+          creator_id = COALESCE(creator_id, payload::jsonb #>> '{plan,creatorId}'),
+          state = COALESCE(state, payload::jsonb #>> '{plan,state}')
+        WHERE group_id IS NULL OR creator_id IS NULL OR state IS NULL;
+      `);
+      return store;
+    } catch (error) {
+      await pool.end();
+      throw error;
+    }
+  }
+
+  private sql(statement: string): string {
+    let index = 0;
+    return statement.replace(/\?/g, () => `$${++index}`);
+  }
+
+  async exec(sql: string): Promise<void> {
+    await this.client.query(sql);
+  }
+
+  async run(sql: string, ...args: unknown[]) {
+    return this.client.query(this.sql(sql), args);
+  }
+
+  async all<T extends QueryResultRow = QueryResultRow>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T[]> {
+    return (await this.run(sql, ...args)).rows as T[];
+  }
+
+  async get<T extends QueryResultRow = QueryResultRow>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T | undefined> {
+    return (await this.all<T>(sql, ...args))[0];
+  }
+
+  async getPlan(id: string): Promise<PlanRecord | undefined> {
+    const lock = this.client === this.pool ? "" : " FOR UPDATE";
+    const row = await this.get(
+      `SELECT payload FROM plans WHERE id = ?${lock}`,
+      id,
+    );
+    return row ? (JSON.parse(String(row.payload)) as PlanRecord) : undefined;
+  }
+
+  async putPlan(record: PlanRecord): Promise<void> {
+    await this.run(
+      `INSERT INTO plans(id, payload, group_id, creator_id, state) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, group_id = excluded.group_id,
+       creator_id = excluded.creator_id, state = excluded.state, created_at = CURRENT_TIMESTAMP`,
+      record.plan.id,
+      JSON.stringify(record),
+      record.plan.groupId,
+      record.plan.creatorId,
+      record.plan.state,
+    );
+  }
+
+  async getReceipt(
+    scope: string,
+  ): Promise<{ fingerprint: string; receipt: SaveReceipt } | undefined> {
+    const row = await this.get(
+      "SELECT fingerprint, payload FROM receipts WHERE scope = ?",
+      scope,
+    );
+    return row
+      ? {
+          fingerprint: String(row.fingerprint),
+          receipt: JSON.parse(String(row.payload)) as SaveReceipt,
+        }
+      : undefined;
+  }
+
+  async publish(
+    record: PlanRecord,
+    scope: string,
+    fingerprint: string,
+    receipt: SaveReceipt,
+  ): Promise<void> {
+    await this.putPlan(record);
+    await this.run(
+      "INSERT INTO snapshots VALUES (?, ?, ?)",
+      record.plan.id,
+      receipt.version,
+      JSON.stringify({ plan: record.plan, receipt }),
+    );
+    await this.run(
+      "INSERT INTO receipts VALUES (?, ?, ?)",
+      scope,
+      fingerprint,
+      JSON.stringify(receipt),
+    );
+  }
+
+  async transaction<T>(work: (store: AppStore) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    let begun = false;
+    try {
+      await client.query("BEGIN");
+      begun = true;
+      const result = await work(new SupabasePlanStore(this.pool, client));
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      if (begun) await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+}
+
+export interface AppStore {
+  exec(sql: string): Promise<void>;
+  run(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<{
+    changes?: number | bigint;
+    rowCount?: number | null;
+  }>;
+  all<T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T[]>;
+  get<T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    ...args: unknown[]
+  ): Promise<T | undefined>;
+  getPlan(id: string): PlanRecord | undefined | Promise<PlanRecord | undefined>;
+  putPlan(record: PlanRecord): void | Promise<void>;
+  getReceipt(
+    scope: string,
+  ):
+    | { fingerprint: string; receipt: SaveReceipt }
+    | undefined
+    | Promise<{ fingerprint: string; receipt: SaveReceipt } | undefined>;
+  publish(
+    record: PlanRecord,
+    scope: string,
+    fingerprint: string,
+    receipt: SaveReceipt,
+  ): void | Promise<void>;
+  transaction<T>(work: (store: AppStore) => Promise<T>): Promise<T>;
 }

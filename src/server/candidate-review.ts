@@ -5,7 +5,7 @@ import { byId, minutes } from "./catalog";
 import { loadCatalog } from "./data/catalog";
 import { AGENT_LIMITS } from "./agent/loop";
 import { persistProposal, prepareProposal, type Proposal } from "./proposals";
-import type { PlanStore } from "./plans/store";
+import type { AppStore } from "./plans/store";
 import { parseTripRequest } from "./tools/context";
 import { getProfile } from "./tools/get-profile";
 import { getMenu } from "./tools/get-menu";
@@ -32,13 +32,17 @@ export async function generateRanking(prompt: string, signal: AbortSignal) {
 }
 
 export async function proposeWithAgent(
-  store: PlanStore,
+  store: AppStore,
   user: string,
   body: Record<string, unknown>,
   generate = generateRanking,
 ) {
   const start = Date.now();
-  const { proposal, group, members, days } = prepareProposal(store, user, body);
+  const { proposal, group, members, days } = await prepareProposal(
+    store,
+    user,
+    body,
+  );
   const people = members.map((m, i) => ({
     id: "m" + (i + 1),
     cap: m.capVnd,

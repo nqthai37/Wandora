@@ -18,8 +18,11 @@ Fill in `.env` locally. It is git-ignored and must never be committed.
 ## Group planning
 
 Set `AUTH_SESSION_SECRET` to at least 32 random bytes before starting the app.
-Use a persistent, writable volume for `PLAN_STORE_PATH` (default `.data/plans.sqlite`).
-Use Node 24 with a single SQLite database shared by the application routes.
+Local development uses SQLite at `PLAN_STORE_PATH` (default `.data/plans.sqlite`).
+Production uses Supabase PostgreSQL through `DATABASE_URL`; the app creates and upgrades
+its tables automatically. For Render, use the Supabase **session pooler** URI (port 5432)
+and set it as the `DATABASE_URL` secret. Keep the password URL-encoded. Do not use the
+transaction pooler URI for this app's interactive transactions.
 
 1. In Group, create an account, enter a group name and budget, and create the group.
 2. Open its invitation link in another browser session, sign in as a second member and join.

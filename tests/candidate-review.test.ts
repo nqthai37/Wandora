@@ -6,17 +6,19 @@ import { PlanStore } from "@/server/plans/store";
 
 it("stores only complete individual scores and keeps member identities out of the prompt", async () => {
   const store = new PlanStore(":memory:");
-  setup(store);
+  await setup(store);
   for (const id of ["alice", "bob"])
     store.database
       .prepare("INSERT INTO users(id,handle) VALUES (?,?)")
       .run(id, id);
-  const group = changeGroup(store, "alice", {
-    action: "create",
-    name: "Trip",
-    amount: 1000000,
-  }).group!;
-  changeGroup(store, "bob", { action: "join", invite: group.invite });
+  const group = (
+    await changeGroup(store, "alice", {
+      action: "create",
+      name: "Trip",
+      amount: 1000000,
+    })
+  ).group!;
+  await changeGroup(store, "bob", { action: "join", invite: group.invite });
   const trip = {
     date: "2026-12-14",
     from: "08:00",
