@@ -105,17 +105,20 @@ export function profile(store: PlanStore, user: string) {
     owner: string;
   }[];
   const group = groups.find((g) => g.id === row.active);
+  // Plain column names, renamed here: the live server returned the alias
+  // `capVnd` as `capvnd`, and the Group page crashed on the missing cap.
   const members = group
-    ? (db
+    ? db
         .prepare(
-          "SELECT user AS userId,handle,cap AS capVnd,interests FROM participants JOIN users ON user=id WHERE trip=? ORDER BY user",
+          "SELECT user,handle,cap,interests FROM participants JOIN users ON user=id WHERE trip=? ORDER BY user",
         )
-        .all(group.id) as {
-        userId: string;
-        handle: string;
-        capVnd: number | null;
-        interests: string;
-      }[])
+        .all(group.id)
+        .map((r) => ({
+          userId: String(r.user),
+          handle: String(r.handle),
+          capVnd: r.cap === null ? null : Number(r.cap),
+          interests: String(r.interests),
+        }))
     : [];
   return {
     user,

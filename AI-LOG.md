@@ -488,3 +488,20 @@ stays as it was written.
 ### Browser candidate review � 12 December 2026
 
 Changed the initial Gemini shortlist to show per-member scores, reasons and a time-of-day frame before pinning. Both planning stages use one tool and time allowance. The recorded CLI evaluation predates this web change. Public verification is pending.
+
+### The Group page crashed on the live site — 12 December 2026
+
+Person A, with Claude Code, on Thái's part while he was away. Part: `profile()` in
+`src/server/accounts.ts`, test in `tests/groups.test.ts`.
+
+- **Found:** on https://wandora-pa3.onrender.com the Group page showed "This page couldn't load".
+  The console said `toLocaleString` of `undefined` inside a list. The account's profile, read in
+  the browser, listed the member's cap as `capvnd`, while the page reads `capVnd`. The query
+  named it `cap AS capVnd`; locally SQLite keeps that spelling, so the existing group test and
+  every local run passed. We do not know why the live server lowercases it.
+- **Changed:** the members query now selects plain column names (`user`, `handle`, `cap`,
+  `interests`) and names the fields in code, so the spelling no longer depends on the database.
+- **Test, red first:** the new test wraps the database so it lowercases every column name, as
+  the live server did. Before the change it failed with `capvnd` and `userid`; after, it passes.
+- **Rejected - a guard in the page only.** Showing "No cap" when the field is missing would hide
+  a real cap, and the planner reads the same members.
