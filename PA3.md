@@ -29,6 +29,20 @@ Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Each m
 
 Verified on 12 December 2026. The public app returned HTTP 200 and /api/health returned {"status":"ok"}. Search by type, district, price level, weekday and opening time returned the matching place. Gemini returned ten candidate places with per-member ratings, and the planner produced a four-stop draft. Pinning kept the selected place and removing a place excluded it. A second group member saw no draft before Save and saw the saved plan afterward. The API refused attempts to change another member's cap, save an invented menu item, use an invented place, schedule outside opening/request hours, violate travel time, or exceed the member cap and group budget. Repeating Save with the same idempotency key returned the existing receipt at version 2.
 
-The service uses Render Free. Its filesystem is ephemeral, so SQLite-backed accounts, groups, and plans can disappear when the service restarts or spins down after inactivity. Recreate the demo group and accounts if that happens. Keep the service running through PA#4 grading as far as the free plan allows.
+The service runs on Render Free from `main`. Accounts, groups and plans are stored in Supabase
+PostgreSQL through the `DATABASE_URL` secret, so they survive the free instance spinning down; an
+earlier SQLite file on the instance was erased that way, and the demo group was recreated. Keep
+the service running through PA#4 grading as far as the free plan allows.
+
+**No key in the browser.** Every JavaScript and CSS file the live site sends (8 files, about
+600 KB) and its HTML were searched for `AIza` (the start of every Google key), `GEMINI`,
+`AUTH_SESSION_SECRET`, `DATABASE_URL`, `postgres`, `supabase`, `generativelanguage`,
+`@google/genai` and `NEXT_PUBLIC_`. The only match is the planner's "Gemini" option label. The
+same search on a local build made with a fake, recognisable key found nothing either.
+
+**Group page after the move to PostgreSQL.** The checks above ran before the move. Afterwards the
+Group page crashed: PostgreSQL returned the member cap as `capvnd` instead of `capVnd`. The fix is
+in `src/server/accounts.ts` with a test in `tests/groups.test.ts` (AI-LOG, "The Group page
+crashed on the live site"). The group checks are repeated on the live site after it is deployed.
 
 The committed run remains at runs/dev-2026-12-12-prompts/. The recording link is pending.
