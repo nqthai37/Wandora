@@ -31,8 +31,7 @@ Use Node 24 with a single SQLite database shared by the application routes.
    Review the schedule and spending. After editing, recalculate before saving.
    Check Saved from the second account before and after Save.
 
-The current product flow ranks candidates using interests and travel minutes and schedules
-them in code. Gemini ranking and the CLI are separate integration work. The web planner
+The web flow ranks candidates using interests and travel minutes. After confirmation, Gemini uses the seven backend tools to build the schedule within the confirmed selection. The timetable option runs without a model. The web planner
 uses Open-Meteo. Offline tests use the frozen forecast.
 
 `PATCH /api/account` accepts `{"action":"cap","userId":"…","amount":100000}` with a bearer

@@ -187,7 +187,6 @@ Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place dat
   tests red; restored, 21 of 21 pass. `.gitattributes` marks both folders `-text`, Prettier and
   ESLint skip them.
 
-
 ## PA#3 — Person B — product and confirmations — 11 December 2026
 
 Tool: OpenAI Codex. Work covered the search, groups, schedule review, Save and validator.
@@ -485,4 +484,3 @@ calls, 2 repair rounds in total. `prompts.jsonl` holds 12 request prompts and 2 
 none has an email address or a name field. Cost per plan about $0.009 (27,469 input and 324
 output tokens on average), in the README. The README now points at this run; the earlier one
 stays as it was written.
-

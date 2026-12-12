@@ -23,7 +23,7 @@ export const clock = (time: number) =>
   String(Math.floor(time / 60)).padStart(2, "0") +
   ":" +
   String(time % 60).padStart(2, "0");
-function dates(date: string, until: string) {
+export function dates(date: string, until: string) {
   const start = Date.parse(date),
     end = Date.parse(until);
   if (
@@ -128,13 +128,7 @@ export function groupFields(account: Profile) {
     })),
   };
 }
-export function confirm(
-  store: PlanStore,
-  account: Profile,
-  p: Proposal,
-  body: Record<string, unknown>,
-  weather: Weather,
-): Plan {
+export function selection(p: Proposal, body: Record<string, unknown>) {
   if (p.pinned || body.confirmed !== true)
     throw new RequestError("Confirm the candidates once.", 409);
   const ids = p.candidates.map((c) => c.id);
@@ -151,13 +145,25 @@ export function confirm(
     removed = selected(body.removed);
   if (pinned.some((id) => removed.includes(id)))
     throw new RequestError("A pinned place cannot be removed.");
+  return { pinned, removed };
+}
+export function confirm(
+  store: PlanStore,
+  account: Profile,
+  p: Proposal,
+  body: Record<string, unknown>,
+  weather: Weather,
+  generated?: Stop[],
+): Plan {
+  const { pinned, removed } = selection(p, body);
+  const ids = p.candidates.map((c) => c.id);
   const fields = groupFields(account);
-  const stops: Stop[] = [];
+  const stops: Stop[] = generated ?? [];
   const remaining = new Set([
     ...pinned,
     ...ids.filter((id) => !removed.includes(id)),
   ]);
-  for (const date of dates(p.date, p.until)) {
+  for (const date of generated ? [] : dates(p.date, p.until)) {
     let cursor = minutes(p.from),
       prev = p.origin,
       count = 0;
@@ -211,7 +217,11 @@ export function confirm(
       count++;
     }
   }
-  if (!stops.length || pinned.some((id) => remaining.has(id)))
+  if (
+    !stops.length ||
+    pinned.some((id) => !stops.some((s) => s.placeId === id)) ||
+    stops.some((s) => !ids.includes(s.placeId) || removed.includes(s.placeId))
+  )
     throw new RequestError(
       "The selected stops do not fit. Change the pins or hours.",
       422,

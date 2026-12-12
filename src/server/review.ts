@@ -1,7 +1,18 @@
 import "server-only";
 import { profile, RequestError } from "./accounts";
 import { byId } from "./catalog";
-import { confirm, groupFields, loadProposal, propose } from "./proposals";
+import { geminiFromEnv } from "./agent/gemini-client";
+import { planTrip } from "./agent/plan-trip";
+import { loadCatalog } from "./data/catalog";
+import {
+  dates,
+  selection,
+  timestamp,
+  confirm,
+  groupFields,
+  loadProposal,
+  propose,
+} from "./proposals";
 import { checkedData, forecast, type Weather } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
@@ -37,14 +48,73 @@ export async function review(
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
   const id = String(body.id);
-  loadProposal(store, profile(store, user), id);
+  const before = profile(store, user);
+  const candidate = loadProposal(store, before, id);
   const weather = await getWeather();
+  let generated: Plan["stops"] | undefined;
+  let warning: string | null = null;
+  if (body.action === "confirm" && body.mode === "agent") {
+    const { pinned, removed } = selection(candidate, body);
+    if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL)
+      throw new RequestError(
+        "AI planning needs a model configured on the server.",
+        503,
+      );
+    const catalog = { ...loadCatalog() };
+    catalog.weather = (date) => {
+      const rain = Array.from(
+        { length: 24 },
+        (_, h) =>
+          weather.hours[timestamp(date, String(h).padStart(2, "0") + ":00")],
+      );
+      return rain.every(Number.isFinite) ? { rain, holiday: null } : undefined;
+    };
+    const result = await planTrip({
+      session: { userId: user, groupId: before.group!.id },
+      trip: {
+        groupId: before.group!.id,
+        budgetVnd: before.group!.budget,
+        members: before.members.map((m) => ({
+          userId: m.userId,
+          capVnd: m.capVnd,
+          interests: JSON.parse(m.interests),
+        })),
+        dates: dates(candidate.date, candidate.until),
+        from: candidate.from,
+        to: candidate.to,
+        startingPoint: candidate.origin,
+      },
+      catalog,
+      model: geminiFromEnv(),
+      selection: {
+        allowed: candidate.candidates
+          .map((c) => c.id)
+          .filter((id) => !removed.includes(id)),
+        pinned,
+      },
+    });
+    if (!result.draft)
+      throw new RequestError(result.warning ?? "No draft returned.", 422);
+    warning = result.warning;
+    generated = result.draft.stops.map((s) => ({
+      placeId: s.place,
+      startsAt: timestamp(s.date, s.start),
+      endsAt: timestamp(s.date, s.end),
+      selections: s.items.flatMap((item) =>
+        (item.for ?? before.members.map((m) => m.userId)).map((userId) => ({
+          userId,
+          itemId: item.item,
+          quantity: item.qty,
+        })),
+      ),
+    }));
+  }
   return store.transaction(() => {
     const account = profile(store, user);
     const proposal = loadProposal(store, account, id);
     let plan: Plan;
     if (body.action === "confirm") {
-      plan = confirm(store, account, proposal, body, weather);
+      plan = confirm(store, account, proposal, body, weather, generated);
     } else {
       const current = store.getPlan(id)?.plan;
       if (
@@ -106,21 +176,25 @@ export async function review(
     const cost = computeCost(
       {
         stops: plan.stops.map((s) => ({
-          placeId: s.placeId,
-          selections: s.selections.map((l) => ({
-            member: l.userId,
-            itemId: l.itemId,
-            quantity: l.quantity,
+          place: s.placeId,
+          date: s.startsAt.slice(0, 10),
+          start: s.startsAt.slice(11, 16),
+          end: s.endsAt.slice(11, 16),
+          items: s.selections.map((l) => ({
+            for: [l.userId],
+            item: l.itemId,
+            qty: l.quantity,
           })),
         })),
       },
       {
-        ...groupFields(account),
+        budget: { kind: "group", total: plan.groupBudgetVnd },
+        members: account.members.map((m) => ({ id: m.userId, cap: m.capVnd })),
         priceOf: (id, item) =>
           byId.get(id)?.menu.find((m) => m.id === item)?.priceVnd,
       },
     );
     store.putPlan({ plan, data });
-    return { plan, cost, errors };
+    return { plan, cost, errors, warning };
   });
 }

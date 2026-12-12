@@ -63,6 +63,7 @@ export async function planTrip(input: {
   trip: GroupTrip;
   catalog: Catalog;
   model: ModelClient;
+  selection?: { allowed: string[]; pinned: string[] };
 }): Promise<TripDraft> {
   const { session, trip } = input;
   if (!session.userId) throw new Error("Planning needs a signed-in user.");
@@ -112,9 +113,35 @@ export async function planTrip(input: {
       tools: createToolHandlers(ctx),
       log: () => {},
     }),
-    checkDraft: draftCheckFor(ctx),
+    checkDraft: async (draft, session) => {
+      const checked = await draftCheckFor(ctx)(draft, session);
+      if (input.selection) {
+        const places = stopsOf(draft).map((s) => s.place);
+        if (
+          places.some((id) => !input.selection!.allowed.includes(id)) ||
+          input.selection.pinned.some((id) => !places.includes(id))
+        )
+          return {
+            ok: false,
+            violations: [
+              ...checked.violations,
+              {
+                rule: "candidates",
+                detail:
+                  "Only use confirmed places and include every pinned place.",
+              },
+            ],
+          };
+      }
+      return checked;
+    },
     session,
-    request: requestPrompt(request),
+    request:
+      requestPrompt(request) +
+      (input.selection
+        ? "\nUse only these allowed place IDs and include all pins: " +
+          JSON.stringify(input.selection)
+        : ""),
   });
 
   const stops = result.draft === null ? [] : stopsOf(result.draft);

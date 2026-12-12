@@ -27,6 +27,7 @@ export default function Planner({
   busy: boolean;
   saved: () => void;
 }) {
+  const [mode, setMode] = useState("agent");
   const [proposal, setProposal] = useState<Proposal>();
   const [choices, choose] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result>();
@@ -93,6 +94,13 @@ export default function Planner({
       ) : !result ? (
         <>
           <h2>Choose your stops</h2>
+          <label>
+            Schedule builder
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="agent">Gemini</option>
+              <option value="manual">Automatic timetable without AI</option>
+            </select>
+          </label>
           <p>
             Suggestions use group interests and travel time. Pin must-see places
             or remove ones to skip.
@@ -131,6 +139,7 @@ export default function Planner({
                   await api("planner", "POST", {
                     id: proposal.id,
                     action: "confirm",
+                    mode,
                     confirmed: true,
                     pinned: picked("Pin"),
                     removed: picked("Remove"),
@@ -175,7 +184,7 @@ export default function Planner({
                 ))}
               </div>
               {s.selections.map((line, j) => (
-                <div className="row" key={line.userId}>
+                <div className="row" key={j}>
                   <label>
                     {member(line.userId)}
                     <select
