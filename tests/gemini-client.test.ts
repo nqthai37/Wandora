@@ -98,6 +98,14 @@ describe("the prompt holds places and interests, never names or emails", () => {
   });
 });
 
+describe("the prompt spends few of the 12 tool calls", () => {
+  it("says the trip already holds interests and caps, and that answers are checked for free", () => {
+    expect(SYSTEM_PROMPT).toMatch(/already .*interests/i);
+    expect(SYSTEM_PROMPT).toMatch(/checked automatically/i);
+    expect(SYSTEM_PROMPT).toMatch(/menu/i);
+  });
+});
+
 describe("the Gemini client", () => {
   it("sends the model id, the system prompt, the seven tools and the abort signal", async () => {
     const { sent, generate } = fake(textReply('{"stops":[]}'));
@@ -113,6 +121,8 @@ describe("the Gemini client", () => {
     }[];
     expect(tools[0].functionDeclarations.map((d) => d.name)).toHaveLength(7);
     expect(sent[0].config?.abortSignal).toBe(signal);
+    // Low thinking: each turn must be quick, the whole run has 90 seconds.
+    expect(sent[0].config?.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
     expect(JSON.stringify(sent[0].contents)).not.toMatch(/Linh|example\.com/);
   });
 

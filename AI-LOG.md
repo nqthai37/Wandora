@@ -374,3 +374,30 @@ Part: `src/server/agent/run-requests.ts`, `scripts/agent.ts`, `scripts/ts-resolv
   failed as it should.
 - **Fixed before commit:** a stray `cat` in a probe command waited for input and hung for two
   minutes; stopped it. A missing key or model now stops the run once, before any request.
+
+### First real runs: too many calls, too slow — 12 December 2026
+
+The first real model runs (3 dev requests on `gemini-3.8-flash` and `gemini-3.5-flash-lite`, in
+a scratch folder, not committed) produced no passing plan. The logs showed why:
+
+- **Flash-Lite spent all 12 calls on lookups** (one search per type, one menu per place, weather
+  hour by hour) and never answered. Both models also called `get_profile` though the prompt
+  already gives interests and caps.
+- **3.8 Flash hit the 90-second limit** after about 8 calls: it returned 503 "high demand", and
+  the SDK retries up to 5 times by default.
+
+**Changed (the limits stay as they are; tests first for each change):**
+
+- `search_places` lists the places matching most of the trip's interests first (every member's),
+  each with its menu, so one search per date is usually enough. My first test used "museum" as an
+  interest; it is a place type, the data's tags are `history`, `culture` and others. Fixed the
+  test's data, not its assertion. Planted break: no ranking failed two tests.
+- The prompt says what the trip already holds, to search once per date, and that the answer is
+  checked automatically at no cost in tool calls (the loop's free repair rounds).
+- The client asks for low thinking and retries a failed call once, not five times.
+- `--pause <seconds>` waits between requests, outside each run's timer: the free tier allows 15
+  calls per minute per model, and the third Flash-Lite request hit that.
+
+Second try, same 3 requests: Flash-Lite passed 2 of 2 that reached it, in 3 and 11 seconds, with
+no violations; the third hit the per-minute quota. 3.8 Flash returned 503 again. Chosen:
+`gemini-3.5-flash-lite`.

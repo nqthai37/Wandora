@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   GoogleGenAI,
+  ThinkingLevel,
   type Content,
   type GenerateContentParameters,
   type GenerateContentResponse,
@@ -124,6 +125,8 @@ export function createGeminiClient(options: {
             },
           ],
           automaticFunctionCalling: { disable: true },
+          // Each turn must be quick: the whole run has 90 seconds.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           abortSignal: signal,
         },
       });
@@ -169,7 +172,12 @@ export function geminiFromEnv(env = process.env): GeminiClient {
   const model = env.GEMINI_MODEL;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set.");
   if (!model) throw new Error("GEMINI_MODEL is not set.");
-  const ai = new GoogleGenAI({ apiKey });
+  // One retry at most: the SDK's default of 5 can spend the whole 90 seconds
+  // waiting on a busy model.
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { retryOptions: { attempts: 2 } },
+  });
   return createGeminiClient({
     model,
     generate: (params) => ai.models.generateContent(params),

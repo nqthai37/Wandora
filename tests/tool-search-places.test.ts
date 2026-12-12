@@ -149,3 +149,50 @@ describe("search_places refuses bad arguments by name", () => {
     await expect(search(args)).rejects.toMatchObject({ pointer });
   });
 });
+
+describe("one search gives the agent enough to plan", () => {
+  const forTrip = (interests: Record<string, string[]>, members?: object) =>
+    ({
+      ...ctx,
+      request: parseTripRequest({
+        ...request,
+        ...(members ? { budget: members } : {}),
+        interests,
+      }),
+    }) as ToolContext;
+
+  it("lists the places matching most of the trip's interests first", async () => {
+    const trip = forTrip({ me: ["history", "culture"] });
+    const { places } = await searchPlaces({}, trip);
+    const score = (p: { interests: string[] }) =>
+      p.interests.filter((i) => ["history", "culture"].includes(i)).length;
+    const scores = places.map(score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(scores[0]).toBe(2);
+  });
+
+  it("counts every member's interests in a group", async () => {
+    const group = {
+      kind: "group",
+      total: 900000,
+      members: [{ id: "m1" }, { id: "m2" }],
+    };
+    const { places } = await searchPlaces(
+      {},
+      forTrip({ m1: ["food"], m2: ["nightlife"] }, group),
+    );
+    expect(places[0].interests).toEqual(
+      expect.arrayContaining(["food", "nightlife"]),
+    );
+  });
+
+  it("includes each place's menu, the same items get_menu gives", async () => {
+    const { places } = await search({ type: "museum" });
+    const p001 = places.find((p) => p.id === "p001")!;
+    expect(p001.menu).toEqual([
+      { item: "p001-m1", kind: expect.any(String), price: 60000 },
+      { item: "p001-m2", kind: expect.any(String), price: 30000 },
+      { item: "p001-m3", kind: expect.any(String), price: 0 },
+    ]);
+  });
+});

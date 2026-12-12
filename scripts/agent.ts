@@ -5,7 +5,8 @@
 //   node travel-eval/eval.mjs --data data --requests <file> \
 //     --plans runs/dev-1/plans.jsonl --tools runs/dev-1/tool-log.jsonl
 //
-// Options: --data <dir> (default data), --model <id> (default GEMINI_MODEL).
+// Options: --data <dir> (default data), --model <id> (default GEMINI_MODEL),
+// --pause <seconds> between requests (for a free tier's calls per minute).
 // GEMINI_API_KEY and GEMINI_MODEL come from the environment or .env.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,7 +20,7 @@ function option(name: string, fallback?: string): string {
   const value = i > 0 ? process.argv[i + 1] : fallback;
   if (!value) {
     console.error(
-      "usage: npm run agent -- --requests <file.jsonl> --out <folder> [--data <dir>] [--model <id>]",
+      "usage: npm run agent -- --requests <file.jsonl> --out <folder> [--data <dir>] [--model <id>] [--pause <seconds>]",
     );
     process.exit(2);
   }
@@ -58,6 +59,8 @@ const out = await runRequests({
   catalog: loadCatalog(dataDir),
   requests,
   makeModel: () => geminiFromEnv(env),
+  pauseMs:
+    Number(process.argv.includes("--pause") ? option("pause") : 0) * 1000,
   onRun: (r) =>
     console.log(
       `${r.requestId}: ${r.status}${r.limit ? ` (${r.limit})` : ""}, ${r.violations} violation(s), ` +
@@ -74,6 +77,7 @@ writeFileSync(
   JSON.stringify(
     {
       model: env.GEMINI_MODEL,
+      thinking: "LOW",
       startedAt,
       requests: requestsFile,
       data: dataDir,

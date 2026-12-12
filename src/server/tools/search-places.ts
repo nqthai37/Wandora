@@ -12,7 +12,8 @@ import { isDate, minutesOf } from "./stops";
  * menu item known). With a date, a place must be open some time that weekday;
  * with a time too, open at that minute in one of its periods (a midday break
  * counts, and a period past midnight belongs to the next morning). A time with
- * no date uses the first requested date.
+ * no date uses the first requested date. Places matching most of the trip's
+ * interests come first, each with its menu, so the agent needs few calls.
  */
 export const MAX_RESULTS = 30;
 
@@ -74,6 +75,9 @@ export async function searchPlaces(args: unknown, ctx: ToolContext) {
       : periods.some(([open, close]) => open <= at && at < close);
   };
 
+  // Most of the trip's interests first (every member's), so one search is enough.
+  const wanted = new Set(Object.values(ctx.request.interests).flat());
+  const score = (p: Place) => p.interests.filter((i) => wanted.has(i)).length;
   const matches = candidates.filter(
     (p) =>
       (a.type === undefined || p.type === a.type) &&
@@ -82,6 +86,7 @@ export async function searchPlaces(args: unknown, ctx: ToolContext) {
       (a.priceLevel === undefined || p.priceLevel === a.priceLevel) &&
       openThen(p),
   );
+  matches.sort((x, y) => score(y) - score(x)); // stable: ties keep id order
 
   return {
     count: matches.length,
@@ -102,6 +107,9 @@ export async function searchPlaces(args: unknown, ctx: ToolContext) {
       ...(day
         ? { openOnDate: p.hours[day].map(([o, c]) => [hhmm(o), hhmm(c)]) }
         : {}),
+      menu: ctx.catalog
+        .menuOf(p.id)
+        .map((m) => ({ item: m.id, kind: m.kind, price: m.price })),
     })),
   };
 }

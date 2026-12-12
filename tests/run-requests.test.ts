@@ -169,6 +169,20 @@ describe("runRequests", () => {
   });
 });
 
+describe("pausing between requests, for the free tier's calls per minute", () => {
+  it("waits between requests, and the wait is not counted in any plan's seconds", async () => {
+    const started = Date.now();
+    const out = await runRequests({
+      catalog,
+      requests: [request("r1"), request("r2")],
+      makeModel: planner,
+      pauseMs: 300,
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+    for (const p of out.plans) expect(p.seconds).toBeLessThan(0.3);
+  });
+});
+
 describe("the files it writes pass eval.mjs", () => {
   it("passes the published eval with its tool log", async () => {
     const out = await runRequests({

@@ -69,12 +69,16 @@ export async function runRequests(options: {
   requests: unknown[];
   makeModel: () => Model;
   onRun?: (run: RunLine) => void;
+  /** Wait between requests (not timed in any plan), for a model's calls-per-minute limit. */
+  pauseMs?: number;
 }): Promise<{ plans: PlanLine[]; toolLog: ToolLogLine[]; runs: RunLine[] }> {
   const plans: PlanLine[] = [];
   const toolLog: ToolLogLine[] = [];
   const runs: RunLine[] = [];
 
-  for (const raw of options.requests) {
+  for (const [index, raw] of options.requests.entries()) {
+    if (index > 0 && options.pauseMs)
+      await new Promise((r) => setTimeout(r, options.pauseMs));
     const request = parseTripRequest(raw);
     const ctx: ToolContext = { request, catalog: options.catalog };
     const log: ToolLogEntry[] = [];
