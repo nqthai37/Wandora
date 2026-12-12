@@ -1,48 +1,50 @@
 import "server-only";
 
-/**
- * compute_cost: the only place a plan's money is added up for the agent.
- * Prices come from the checked data and members and caps from the session's
- * group. The model sends only places, items, members and quantities; any
- * price or total in its arguments is ignored.
- */
-
 import { ToolArgumentError } from "./errors";
+import { parseStops, type PlanStop } from "./stops";
 
 export { ToolArgumentError };
 
+/**
+ * compute_cost: the only place a plan's money is added up for the agent.
+ * Arguments: { stops } in the plan format of travel-eval/README.md.
+ * Prices come from the checked data; members, caps and the budget come from the
+ * request in the session. Any price or total in the model's arguments is ignored.
+ * Spending is read the way eval.mjs reads it: an individual stays within the
+ * amount; in a group every member stays within the lowest cap set in the group
+ * (whatever their own), and the group within its total; with no caps at all,
+ * only the total binds.
+ */
+
 export type CostContext = {
-  /** The session's group, loaded by code. A trip alone is a group of one. */
-  members: { userId: string; capVnd: number }[];
-  groupBudgetVnd: number;
-  /** Checked price of an item on a place's own menu, or undefined. */
-  priceOf: (placeId: string, itemId: string) => number | undefined;
+  members: { id: string; cap: number | null }[];
+  budget:
+    { kind: "individual"; amount: number } | { kind: "group"; total: number };
+  /** Checked price of an item on that place's own menu, or undefined. */
+  priceOf: (place: string, item: string) => number | undefined;
+  /** Entry ticket charged to everyone per stop. 0 in the product owners' data, where the ticket is a menu item. */
+  ticketOf?: (place: string) => number | undefined;
 };
 
 export type CostResult = {
   currency: "VND";
+  /** Same shape as a plan's perPersonCost. */
+  perPersonCost: Record<string, number>;
   members: {
     member: string;
     spentVnd: number;
-    capVnd: number;
-    /** How far over the lowest cap in the group (or their own, if lower). */
+    /** The amount, or the lowest cap in the group; null when only the total binds. */
+    limitVnd: number | null;
     overVnd: number;
   }[];
-  lowestCapVnd: number;
   totalVnd: number;
-  groupBudgetVnd: number;
-  groupOverVnd: number;
+  budgetVnd: number;
+  overTotalVnd: number;
+  /** Members who choose nothing at a stop (eval rule NO_ITEM). Stops count from 1. */
+  membersWithoutItem: { stop: number; member: string }[];
   withinLimits: boolean;
 };
 
-const MAX_STOPS = 20;
-const MAX_LINES = 40;
-const MAX_QUANTITY = 20;
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
-const isId = (v: unknown): v is string =>
-  typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 const isMoney = (v: unknown): v is number =>
   Number.isSafeInteger(v) && (v as number) >= 0;
 
@@ -53,81 +55,105 @@ function add(a: number, b: number, pointer: string): number {
   return sum;
 }
 
-export function computeCost(args: unknown, context: CostContext): CostResult {
-  const refuse = (pointer: string, message: string): never => {
-    throw new ToolArgumentError(pointer, message);
-  };
-  if (context.members.length === 0)
-    throw new Error("compute_cost needs the session's group members.");
-  if (!isObject(args)) refuse("", "Arguments must be an object with stops.");
-  const stops = (args as Record<string, unknown>).stops;
-  if (!Array.isArray(stops)) refuse("/stops", "stops must be an array.");
-  if ((stops as unknown[]).length > MAX_STOPS)
-    refuse("/stops", `At most ${MAX_STOPS} stops.`);
+export function costOfStops(
+  stops: PlanStop[],
+  context: CostContext,
+): CostResult {
+  const ids = context.members.map((m) => m.id);
+  if (ids.length === 0)
+    throw new Error("compute_cost needs the request's members.");
+  const spent = new Map(ids.map((id) => [id, 0]));
+  const membersWithoutItem: CostResult["membersWithoutItem"] = [];
 
-  const spent = new Map(context.members.map((m) => [m.userId, 0]));
-
-  for (const [s, stop] of (stops as unknown[]).entries()) {
+  for (const [s, stop] of stops.entries()) {
     const at = `/stops/${s}`;
-    if (!isObject(stop)) refuse(at, "Each stop must be an object.");
-    const { placeId, selections } = stop as Record<string, unknown>;
-    if (!isId(placeId)) refuse(`${at}/placeId`, "placeId must be an id.");
-    if (!Array.isArray(selections))
-      refuse(`${at}/selections`, "selections must be an array.");
-    if ((selections as unknown[]).length > MAX_LINES)
-      refuse(`${at}/selections`, `At most ${MAX_LINES} lines per stop.`);
+    const ticket = context.ticketOf ? context.ticketOf(stop.place) : 0;
+    if (ticket === undefined)
+      throw new ToolArgumentError(`${at}/place`, "Not a checked place.");
+    if (!isMoney(ticket))
+      throw new ToolArgumentError(
+        `${at}/place`,
+        "The ticket price is not valid.",
+      );
+    for (const id of ids) spent.set(id, add(spent.get(id)!, ticket, at));
 
-    for (const [l, line] of (selections as unknown[]).entries()) {
-      const lineAt = `${at}/selections/${l}`;
-      if (!isObject(line)) refuse(lineAt, "Each line must be an object.");
-      const { member, itemId, quantity } = line as Record<string, unknown>;
-      if (!isId(member) || !spent.has(member))
-        refuse(`${lineAt}/member`, "Not a member of this group.");
-      if (!isId(itemId)) refuse(`${lineAt}/itemId`, "itemId must be an id.");
-      if (
-        !Number.isInteger(quantity) ||
-        (quantity as number) < 1 ||
-        (quantity as number) > MAX_QUANTITY
-      )
-        refuse(
-          `${lineAt}/quantity`,
-          `quantity must be a whole number from 1 to ${MAX_QUANTITY}.`,
-        );
-      const price = context.priceOf(placeId as string, itemId as string);
+    const chose = new Set<string>();
+    for (const [i, line] of stop.items.entries()) {
+      const lineAt = `${at}/items/${i}`;
+      const who = line.for ?? ids;
+      for (const id of who)
+        if (!spent.has(id))
+          throw new ToolArgumentError(
+            `${lineAt}/for`,
+            "Not a member of this request.",
+          );
+      const price = context.priceOf(stop.place, line.item);
       if (price === undefined)
-        refuse(`${lineAt}/itemId`, "Not on this place's checked menu.");
+        throw new ToolArgumentError(
+          `${lineAt}/item`,
+          "Not on this place's checked menu.",
+        );
       if (!isMoney(price))
-        refuse(`${lineAt}/itemId`, "The checked price is not valid.");
-      const cost = (price as number) * (quantity as number);
-      if (!Number.isSafeInteger(cost))
-        refuse(lineAt, "The line total is too large to count.");
-      const who = member as string;
-      spent.set(who, add(spent.get(who)!, cost, lineAt));
+        throw new ToolArgumentError(
+          `${lineAt}/item`,
+          "The checked price is not valid.",
+        );
+      const each = price * line.qty;
+      if (!Number.isSafeInteger(each))
+        throw new ToolArgumentError(
+          lineAt,
+          "The line total is too large to count.",
+        );
+      for (const id of who) {
+        spent.set(id, add(spent.get(id)!, each, lineAt));
+        chose.add(id);
+      }
     }
+    for (const id of ids)
+      if (!chose.has(id)) membersWithoutItem.push({ stop: s + 1, member: id });
   }
 
-  const lowestCapVnd = Math.min(...context.members.map((m) => m.capVnd));
+  const caps = context.members
+    .map((m) => m.cap)
+    .filter((c): c is number => c !== null);
+  const limit =
+    context.budget.kind === "individual"
+      ? context.budget.amount
+      : caps.length
+        ? Math.min(...caps)
+        : null;
+  const budgetVnd =
+    context.budget.kind === "individual"
+      ? context.budget.amount
+      : context.budget.total;
+
   let totalVnd = 0;
-  const members = context.members.map(({ userId, capVnd }) => {
-    const spentVnd = spent.get(userId)!;
+  const members = ids.map((id) => {
+    const spentVnd = spent.get(id)!;
     totalVnd = add(totalVnd, spentVnd, "/stops");
-    const limit = Math.min(capVnd, lowestCapVnd);
     return {
-      member: userId,
+      member: id,
       spentVnd,
-      capVnd,
-      overVnd: Math.max(0, spentVnd - limit),
+      limitVnd: limit,
+      overVnd: limit === null ? 0 : Math.max(0, spentVnd - limit),
     };
   });
-  const groupOverVnd = Math.max(0, totalVnd - context.groupBudgetVnd);
+  const overTotalVnd = Math.max(0, totalVnd - budgetVnd);
 
   return {
     currency: "VND",
+    perPersonCost: Object.fromEntries(
+      members.map((m) => [m.member, m.spentVnd]),
+    ),
     members,
-    lowestCapVnd,
     totalVnd,
-    groupBudgetVnd: context.groupBudgetVnd,
-    groupOverVnd,
-    withinLimits: groupOverVnd === 0 && members.every((m) => m.overVnd === 0),
+    budgetVnd,
+    overTotalVnd,
+    membersWithoutItem,
+    withinLimits: overTotalVnd === 0 && members.every((m) => m.overVnd === 0),
   };
+}
+
+export function computeCost(args: unknown, context: CostContext): CostResult {
+  return costOfStops(parseStops(args), context);
 }

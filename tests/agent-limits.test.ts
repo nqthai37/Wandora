@@ -7,6 +7,7 @@ import {
   AGENT_LIMITS,
   runAgent,
   type DraftCheck,
+  type ModelMessage,
   type ModelClient,
   type ModelTurn,
   type Session,
@@ -253,6 +254,34 @@ describe("time limit", () => {
 
     expect(result.limit).toBe("time");
     expect(result.draft).toEqual({ id: "early" });
+  });
+});
+
+describe("a refused tool call", () => {
+  it("tells the model why, and which field, so it can repair the call", async () => {
+    let seen: ModelMessage[] = [];
+    const model: ModelClient = {
+      next: async (messages) => {
+        seen = messages;
+        return messages.length === 1 ? toolTurn(1) : draftTurn("ok");
+      },
+    };
+    const runTool: ToolRunner = async () => {
+      throw Object.assign(new Error('"type" must be one of cafe, museum.'), {
+        pointer: "/type",
+      });
+    };
+    await runAgent(input(model, { runTool }));
+
+    expect(seen.find((m) => m.role === "tool")).toEqual({
+      role: "tool",
+      name: "search_places",
+      ok: false,
+      content: {
+        error: '"type" must be one of cafe, museum.',
+        pointer: "/type",
+      },
+    });
   });
 });
 

@@ -74,3 +74,31 @@ What B's side relies on:
   model, never names or email addresses.
 - Money only from `compute_cost`, never from the model's output.
 - Work on a branch and open a PR. `main` needs one approval and the five checks.
+
+## Calling the agent from the planner screen (12 December)
+
+`planTrip` in `src/server/agent/plan-trip.ts` runs the agent for the signed-in user and returns a
+draft. It saves nothing and shares nothing (`shared: false`); the user's Save stays the only way
+to publish.
+
+```ts
+const result = await planTrip({
+  session, // from the signed session: { userId, groupId }
+  trip: {
+    groupId, // must equal session.groupId (null for one person)
+    budgetVnd, // group total, or one person's amount
+    members: [{ userId, capVnd, interests }], // the session's user must be one
+    dates,
+    from,
+    to,
+    startingPoint,
+  },
+  catalog: loadCatalog(),
+  model: geminiFromEnv(),
+});
+// result: status, limit, warning (show in red when not null), draft.stops with "for" by
+// user id, violations by rule and stop, perPersonCost by user id from code, shared: false.
+```
+
+The model sees members as `m1`, `m2` (or `me`), never user ids, handles or the group id. A
+model error (quota, 503) is thrown: answer it as a problem detail.

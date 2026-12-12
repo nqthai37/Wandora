@@ -187,6 +187,7 @@ Part: `data/`, `travel-eval/`, `tests/published-data.test.ts`, README "Place dat
   tests red; restored, 21 of 21 pass. `.gitattributes` marks both folders `-text`, Prettier and
   ESLint skip them.
 
+
 ## PA#3 — Person B — product and confirmations — 11 December 2026
 
 Tool: OpenAI Codex. Work covered the search, groups, schedule review, Save and validator.
@@ -204,3 +205,284 @@ Tool: OpenAI Codex. Work covered the search, groups, schedule review, Save and v
   the private draft. Two Save requests with the same key exposed one plan.
 - **Open integration**. The local planner uses interest overlap and travel time.
   Real model ranking, the CLI run and public hosting still need separate verification.
+
+### compute_cost in the eval's format — 11 December 2026
+
+Part: `src/server/tools/compute-cost.ts`, new `src/server/tools/stops.ts`, `tests/compute-cost.test.ts`.
+
+- **Changed - a contract the assistant guessed before the format was published.** On 5 December
+  the assistant designed `compute_cost` with its own arguments (`placeId`, `selections`,
+  `member`, `quantity`) because `travel-eval/README.md` was not out yet. The published eval counts
+  a call as correct only with exactly `{ stops }` in the plan format and no other argument, so
+  every call in our format would have counted as wrong. **This is a contract change, not a
+  loosened test:** the old tests were replaced by tests for the published format, written and run
+  red first (9 of 15 failed against the old code).
+- **Changed - members with no cap.** The first version required a cap for everyone. The eval:
+  no caps at all means only the group total binds; otherwise every member, capped or not, stays
+  within the lowest cap set.
+- **Added - NO_ITEM.** The eval fails a stop where a member chooses nothing. The tool now lists
+  those members, so the model can add an item before handing in a draft.
+- **Cross-check with the eval itself:** run on the eval's own fixture example, the tool gives the
+  same `perPersonCost` (240,000 VND) that `eval.mjs` accepts.
+- **Proof the tests can fail:** highest cap instead of lowest, items charged to one member only,
+  and NO_ITEM not reported each turned tests red. Restored; 15 of 15 pass.
+
+### Data loader — 11 December 2026
+
+Part: `src/server/data/catalog.ts`, `tests/catalog.test.ts` (tests on the real `data/`, written and
+run red first).
+
+- **Decision - the eval's reading of hours, not our own.** A closing time past 24:00 (`p098`
+  14:00-26:00) is split the way `eval.mjs` splits it: until 24:00 that day, 00:00-02:00 the next.
+  Fields are renamed to the eval's names (`type`, `setting`) so the tools' arguments match the
+  eval's tool table. Proof: removing the split failed the `p098`/`p145` test; not requiring a menu
+  item failed the candidate test.
+- **Changed - a type error the checks caught.** The assistant's empty-week fallback cast an object
+  to the weekday record type; `npm run typecheck` refused it. Replaced the cast with a helper.
+
+### get_menu, trip request, strict arguments — 11 December 2026
+
+Part: `src/server/tools/get-menu.ts`, `context.ts` (trip request), `args.ts`, `tests/tool-get-menu.test.ts`.
+
+- **Decision - members, caps and dates come from the trip request built by code.** The request is
+  in the eval's format (an individual is member `me`, a missing or `null` cap is no cap). On the web
+  it will be built from the session's group; tools never take it from the model.
+- **Decision - arguments checked against the eval's tool table**: required present, right type,
+  no other argument. An extra argument is refused with its name, so the model can repair the call.
+- **Honest note on test order:** the tests and the code land in the same commit (the rubric allows
+  this), but the assistant wrote the code before running the new tests red. Planted breaks instead:
+  allowing extra arguments, and reading a missing cap as 0, each failed one test.
+
+### get_travel_time — 11 December 2026
+
+Part: `src/server/tools/get-travel-time.ts`, `tests/tool-get-travel-time.test.ts`. Tests written and
+run red first (module missing).
+
+- **Changed - a test that could not fail.** The first tests used `p014`→`p001`, which takes 7
+  minutes both ways. A planted break that swapped `from` and `to` still passed every test. Added
+  the pair with the largest difference in the matrix (`p049`→`p099` 36 min, back 29 min); the same
+  break now fails.
+
+### search_places — 11 December 2026
+
+Part: `src/server/tools/search-places.ts`, `tests/tool-search-places.test.ts`, candidate rule in
+`src/server/data/catalog.ts`. Tests written and run red first (module missing).
+
+- **Changed - the candidate rule follows the rubric, not only the eval.** `eval.mjs` treats a place
+  as a candidate when it has hours and a menu (the published data always has a ticket price). The
+  PA#3 rubric also names "no ticket price". The loader now requires a known `ticket_price_vnd`
+  too. This changes the loader's contract: its synthetic test place got a ticket price, and a new
+  test covers a place without one. No other place in the published data is affected (150 of 150
+  remain candidates).
+- **Changed - the assistant's own test helper broke the strict arguments.** The first test helper
+  passed `limit: undefined`; `limit` is not in the eval's tool table, so the strict checker would
+  refuse it. Removed it from the test before writing the code.
+- **Proof the tests can fail:** checking only the first opening period (midday break), letting the
+  closing minute count as open, and offering non-candidates each failed one test.
+
+### get_weather — 11 December 2026
+
+Part: `src/server/tools/get-weather.ts`, `tests/tool-get-weather.test.ts`. Tests written and run red
+first (module missing).
+
+- **Decision - the forecast comes from `data/weather.json` only**, never the live Open-Meteo API,
+  as the rubric's criterion 5 requires. The 7-day window counts `asOf` as day 1, like the eval:
+  `weather.json` holds 21 December, but for a request made on the 14th the tool reports no figure.
+- **The dev set never tests rain** (its highest hour is 59%), so a synthetic forecast proves the
+  rule: 61% and 90% are listed, exactly 60% is not. Planted breaks: an 8-day window, and listing
+  60% as rain, each failed one test.
+
+### get_profile — 11 December 2026
+
+Part: `src/server/tools/get-profile.ts`, `tests/tool-get-profile.test.ts`. Tests written and run red
+first (module missing).
+
+- **Decision - member ids only, from the request in the session.** The tool answers for members of
+  this trip and refuses any other id (`m9`, or `me` in a group). The test puts a name and an email
+  into the request on purpose; neither appears in the tool's answer. Planted break: answering for
+  any member id failed the test.
+- **Not done:** `visited` is always empty: check-ins are not built (brief 4.3, PA#5 scope).
+
+### validate_plan, the validator — 11 December 2026
+
+Part: `src/server/tools/validate-plan.ts`, `tests/validate-plan.test.ts`,
+`tests/validate-plan-vs-eval.test.ts`. Agreed with Thái: Person A writes the validator on the
+eval's rules; his Save endpoint will call the same code. Tests for every rule written and run red
+first (module missing), committed with the code.
+
+- **Decision - the eval's rule names and reading.** The five checks of brief section 3 report
+  `PLACE_NOT_FOUND`, `PLACE_NOT_CANDIDATE`, `ITEM_NOT_FOUND`, `NO_ITEM`, `CLOSED`,
+  `OUTSIDE_REQUEST`, `EMPTY_DAY`, `TRAVEL_TIME`, `RAIN`, `OVER_AMOUNT`, `OVER_CAP`, `OVER_TOTAL`,
+  each with the stop number as the plan lists it. Money comes from `costOfStops`, the code
+  `compute_cost` uses, so there is one place that adds up spending.
+- **Cross-check with the eval itself.** `tests/validate-plan-vs-eval.test.ts` runs the published
+  `eval.mjs` as a local child process (no network) on 14 plans, valid and broken, and requires the
+  exact same violations: rule, stop and member. They match. The first run failed for two test
+  mistakes, not validator ones: the eval requires an interest list per member, and its JSON names
+  the request `request`, not `requestId`.
+- **Changed - a planted break the tests missed.** Letting a member go up to 50,000 VND over the
+  limit passed every test, because every over-budget case in the tests was further over than that.
+  Added edge tests: exactly the amount, lowest cap and total pass; 1 VND more fails. The break now
+  fails two tests.
+- **Proof the tests can fail:** 30 minutes past closing, a date outside the request, no travel
+  from the starting point, rain at exactly 60%, NO_ITEM skipped, an item from another place, and
+  the 50,000 tolerance each turned tests red.
+
+### Agent loop: the model hears why a call was refused — 11 December 2026
+
+- **Fixed what the 5 December entry found.** The loop told the model only "The backend refused
+  this call." and dropped the dispatcher's reason and field, so the model could not repair a call
+  and would waste more of its 12. Test first (red), then the fix: a refusal that names a field
+  passes on `{ error, pointer }`; any other error still gets the generic sentence, so internal
+  details never reach the model.
+
+### The seven tools wired to the dispatcher — 11 December 2026
+
+Part: `src/server/tools/declarations.ts`, `src/server/tools/handlers.ts`,
+`tests/tool-wiring.test.ts`. Tests written and run red first (modules missing).
+
+- **Decision - declarations checked against the eval's tool table.** A test compares each tool's
+  JSON schema with the table in `travel-eval/README.md`: the same arguments, the same required
+  ones, and no others allowed. Another test checks that no declaration asks the model for a user,
+  a group, a price or a total. The trip and data reach the tools from code (`createToolHandlers`),
+  never from the model.
+- **Proof the tests can fail:** wiring `get_menu` to the wrong tool failed two tests; adding a
+  `member` argument to `get_weather` failed the table test.
+
+### Gemini client and prompt — 11 December 2026
+
+Part: `src/server/agent/gemini-client.ts`, `src/server/agent/prompt.ts`,
+`tests/gemini-client.test.ts`, and `@google/genai` 3.9.0 in `package.json` (installed with the
+user's OK). Tests written and run red first (modules missing). No test calls Gemini: the
+`generate` function is a fake that records what it was sent.
+
+- **Decision - the prompt copies fields one by one.** `requestPrompt` builds the trip from dates,
+  hours, starting point, budget, member ids and caps, and interests. It never passes the request
+  object on, so a name that got into it would not reach the model.
+- **Changed - a planted break the tests missed.** Sending the whole request object passed every
+  test, because `parseTripRequest` had already dropped the name the test put in, so the prompt
+  never saw one. Added a test that hands the prompt builder a name and an email directly; the
+  break now fails it.
+- **Decision - replay Gemini's own turn.** Gemini's thinking models return a thought signature
+  with each function call and expect it back. The client keeps the model's turn exactly as sent
+  and replays it; each tool result goes back with the call's name and id.
+- **Decision - thinking tokens count as output.** Usage adds prompt tokens as input, and answer
+  plus thinking tokens as output, because thinking is billed at the output price. This is what
+  the cost per plan will use.
+- **Not done:** the model is not chosen yet (`GEMINI_MODEL` has no default); no real call has run.
+- **Note:** npm warned that `protobufjs` has an install script not covered by `allowScripts`. It
+  was not run, and nothing here needs it.
+
+### The command-line agent — 12 December 2026
+
+Part: `src/server/agent/run-requests.ts`, `scripts/agent.ts`, `scripts/ts-resolve.mjs`, the
+`agent` script in `package.json`, `tests/run-requests.test.ts`. Tests written and run red first
+(module missing). They use a scripted fake model; no network.
+
+- **Decision - no new package to run TypeScript.** Node 24 strips types itself
+  (`--experimental-transform-types`). A 15-line resolve hook adds `.ts` to the server's
+  extensionless imports, and `--conditions=react-server` lets `server-only` load outside Next.
+- **Decision - the plan's numbers come from code.** `perPersonCost` comes from `validatePlan`
+  on the final stops, never from the model's draft (a test has the model state 1 VND).
+  `toolCalls` is the number of log lines for that request, so the two cannot disagree.
+- **Proof it works end to end:** one test writes the files and runs the published `eval.mjs` on
+  them; it passes, with 3 of 3 tool calls correctly shaped.
+- **Proof the tests can fail:** taking the cost from the draft, dropping the first log line, and
+  letting one failed request stop the run each turned tests red. The third first "passed"
+  because my `sed` pattern had the wrong indentation and changed nothing; rerun correctly, it
+  failed as it should.
+- **Fixed before commit:** a stray `cat` in a probe command waited for input and hung for two
+  minutes; stopped it. A missing key or model now stops the run once, before any request.
+
+### First real runs: too many calls, too slow — 12 December 2026
+
+The first real model runs (3 dev requests on `gemini-3.8-flash` and `gemini-3.5-flash-lite`, in
+a scratch folder, not committed) produced no passing plan. The logs showed why:
+
+- **Flash-Lite spent all 12 calls on lookups** (one search per type, one menu per place, weather
+  hour by hour) and never answered. Both models also called `get_profile` though the prompt
+  already gives interests and caps.
+- **3.8 Flash hit the 90-second limit** after about 8 calls: it returned 503 "high demand", and
+  the SDK retries up to 5 times by default.
+
+**Changed (the limits stay as they are; tests first for each change):**
+
+- `search_places` lists the places matching most of the trip's interests first (every member's),
+  each with its menu, so one search per date is usually enough. My first test used "museum" as an
+  interest; it is a place type, the data's tags are `history`, `culture` and others. Fixed the
+  test's data, not its assertion. Planted break: no ranking failed two tests.
+- The prompt says what the trip already holds, to search once per date, and that the answer is
+  checked automatically at no cost in tool calls (the loop's free repair rounds).
+- The client asks for low thinking and retries a failed call once, not five times.
+- `--pause <seconds>` waits between requests, outside each run's timer: the free tier allows 15
+  calls per minute per model, and the third Flash-Lite request hit that.
+
+Second try, same 3 requests: Flash-Lite passed 2 of 2 that reached it, in 3 and 11 seconds, with
+no violations; the third hit the per-minute quota. 3.8 Flash returned 503 again. Chosen:
+`gemini-3.5-flash-lite`.
+
+### Dev-set run: PASS — 12 December 2026
+
+`npm run agent -- --requests travel-eval/dev-set/requests.jsonl --out runs/dev-2026-12-12
+--model gemini-3.5-flash-lite --pause 60` at commit 4e5b753, then `eval.mjs` with the tool log.
+
+- **Result:** PASS. 12 of 12 plans with no violation, none over a cap or total, 47 of 47 tool
+  calls correctly shaped, p90 4.7 s, slowest 4.8 s, at most 7 tool calls. Files committed as
+  written; `runs` added to `.prettierignore` so they are never reformatted.
+- **Cost per plan:** about $0.008 at the paid price (24,474 input and 270 output tokens on
+  average), worked out in the README. The run used the free tier.
+- **Not good yet, only valid:** plans have 1 to 4 stops (three have a single stop), and several
+  cost 0 because the model picks free places. The eval checks validity, not quality; the brief
+  leaves fit and variety to PA#5.
+- **Checked by hand:** the prices come from a reading of Google's pricing page on 11 December;
+  part of that page was read as a summary, so check it before quoting the figure elsewhere.
+
+### The agent for the planner screen — 12 December 2026
+
+Part: `src/server/agent/plan-trip.ts`, `tests/plan-trip.test.ts`, the shared draft check in
+`run-requests.ts`, and a usage note in `docs/pa3-handoff.md`. Tests written and run red first
+(module missing). Fake model; no network.
+
+- **Decision - no store, so it cannot share.** `planTrip` takes the session, the trip, the data
+  and a model, and returns a draft with `shared: false`. It has no access to the plan store; Save
+  remains the only way a schedule reaches the group. On a limit it returns the best draft and the
+  red warning.
+- **Decision - neutral member ids.** PR #10's members carry user ids and handles (user names).
+  The model sees `m1`, `m2` or `me`; stops, violations and costs come back keyed by user id. The
+  group comes from the session: a trip for another group, or a user not in it, is refused.
+- **Changed - two test mistakes before green.** An empty `for` list would have been refused as
+  malformed, so the NO_ITEM case tested the wrong thing; it now gives both items to `m1`. The solo
+  test matched `"individual"` on a JSON string inside JSON, whose quotes are escaped; it now
+  matches the prompt text itself. Neither change touched what the tests require.
+- **Proof the tests can fail:** sending user ids to the model, trusting the trip's group over the
+  session, not mapping ids back, and taking the model's cost each turned tests red. The last one
+  first "passed" because my planted change sat behind a `?:` and never ran; planted where the
+  figures are read, it failed three tests.
+- **Not done here:** the route and the screen (PR #10, Thái) and building `GroupTrip` from his
+  group store.
+
+### The run logs its prompts — 12 December 2026
+
+Part: `src/server/agent/run-requests.ts`, `scripts/agent.ts`, `tests/run-requests.test.ts`.
+Test written and run red first.
+
+- **Changed - found while drafting the self-assessment.** The rubric asks that "the prompts in
+  your run log contain places and interests". The committed run held the tool log and tokens but
+  not the prompts, so a reader could not check them. The run now writes `prompts.jsonl` (each
+  request's prompt and each repair round, as the model was first sent them) and
+  `system-prompt.txt`.
+- **Proof the test can fail:** logging the raw request line (which held a name and an email in
+  the test) instead of the prompt sent, and leaving out repair rounds, each failed it.
+- **Slip:** my first scripted edit stopped on an import already split over lines, and the second
+  dropped a `>` from the return type; Prettier refused to parse it. Fixed before any test ran
+  green.
+
+### Dev-set run with prompts: PASS — 12 December 2026
+
+Run `runs/dev-2026-12-12-prompts/` at commit f3f06c8, same command plus the prompt log: PASS,
+12/12 plans with no violation, 60/60 tool calls correctly shaped, p90 6.0 s, at most 10 tool
+calls, 2 repair rounds in total. `prompts.jsonl` holds 12 request prompts and 2 repair rounds;
+none has an email address or a name field. Cost per plan about $0.009 (27,469 input and 324
+output tokens on average), in the README. The README now points at this run; the earlier one
+stays as it was written.
+

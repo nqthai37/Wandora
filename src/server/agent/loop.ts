@@ -138,7 +138,17 @@ export async function runAgent(input: {
               role: "tool",
               name: call.name,
               ok: false,
-              content: "The backend refused this call.",
+              // A refusal that names a field (the dispatcher's, safe to show)
+              // tells the model what to fix; anything else stays generic.
+              content:
+                error instanceof Error &&
+                typeof (error as { pointer?: unknown }).pointer === "string"
+                  ? {
+                      error: error.message,
+                      pointer: (error as unknown as { pointer: string })
+                        .pointer,
+                    }
+                  : "The backend refused this call.",
             });
           }
         }

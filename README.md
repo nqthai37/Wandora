@@ -110,3 +110,44 @@ Rules for the coding assistant are in [`CLAUDE.md`](CLAUDE.md).
 
 The PA#2 model cost is **0 VND per save**: this endpoint makes no model calls.
 This does not estimate the PA#3 generation cost.
+
+## Run the agent on a requests file
+
+Needs `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` (see `.env.example`). Runs the agent on each
+request and writes the files `eval.mjs` reads:
+
+```sh
+npm run agent -- --requests travel-eval/dev-set/requests.jsonl --out runs/dev
+node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.jsonl \
+  --plans runs/dev/plans.jsonl --tools runs/dev/tool-log.jsonl
+```
+
+`--data <dir>` picks another data folder and `--model <id>` another Gemini model. Besides
+`plans.jsonl` and `tool-log.jsonl`, the folder gets `runs.jsonl` (status, limit, tool calls,
+seconds and tokens per request) and `run.json` (model and time of the run).
+
+## Model and cost per plan
+
+The agent uses **`gemini-3.5-flash-lite`** with low thinking. `gemini-3.8-flash` was tried first
+and returned "high demand" errors (503) on 12 December 2026; see the AI-LOG.
+
+Dev-set run of 12 December 2026, in `runs/dev-2026-12-12-prompts/` (`plans.jsonl`,
+`tool-log.jsonl`, `prompts.jsonl` with every prompt and repair round the model was sent,
+`system-prompt.txt`, `runs.jsonl` with tokens per request, and `eval-report.txt` and
+`eval-summary.json` from `eval.mjs`): **PASS**, 0 violations, 60 of 60 tool calls correctly
+shaped, p90 6.0 s, at most 10 tool calls. An earlier run the same morning, before prompts were
+logged, is kept in `runs/dev-2026-12-12/` (also PASS).
+
+Cost per plan, from the tokens in `runs.jsonl` and Google's paid prices for this model
+($0.30 per 1M input tokens, $2.50 per 1M output tokens, thinking included in output, as listed
+on 11 December 2026):
+
+|           | Tokens (12 plans) | Per plan | Price per 1M | Cost per plan    |
+| --------- | ----------------- | -------- | ------------ | ---------------- |
+| Input     | 329,627           | 27,469   | $0.30        | $0.00824         |
+| Output    | 3,890             | 324      | $2.50        | $0.00081         |
+| **Total** |                   |          |              | **about $0.009** |
+
+So 1,000 plans cost about $9. Input is most of it, because every model turn re-sends the whole
+conversation, including the search results. The run itself used the free tier and cost nothing;
+the free tier allows 15 calls a minute per model, hence `--pause 60` between requests.
