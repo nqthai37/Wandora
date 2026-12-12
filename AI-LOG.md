@@ -401,3 +401,19 @@ a scratch folder, not committed) produced no passing plan. The logs showed why:
 Second try, same 3 requests: Flash-Lite passed 2 of 2 that reached it, in 3 and 11 seconds, with
 no violations; the third hit the per-minute quota. 3.8 Flash returned 503 again. Chosen:
 `gemini-3.5-flash-lite`.
+
+### Dev-set run: PASS — 12 December 2026
+
+`npm run agent -- --requests travel-eval/dev-set/requests.jsonl --out runs/dev-2026-12-12
+--model gemini-3.5-flash-lite --pause 60` at commit 4e5b753, then `eval.mjs` with the tool log.
+
+- **Result:** PASS. 12 of 12 plans with no violation, none over a cap or total, 47 of 47 tool
+  calls correctly shaped, p90 4.7 s, slowest 4.8 s, at most 7 tool calls. Files committed as
+  written; `runs` added to `.prettierignore` so they are never reformatted.
+- **Cost per plan:** about $0.008 at the paid price (24,474 input and 270 output tokens on
+  average), worked out in the README. The run used the free tier.
+- **Not good yet, only valid:** plans have 1 to 4 stops (three have a single stop), and several
+  cost 0 because the model picks free places. The eval checks validity, not quality; the brief
+  leaves fit and variety to PA#5.
+- **Checked by hand:** the prices come from a reading of Google's pricing page on 11 December;
+  part of that page was read as a summary, so check it before quoting the figure elsewhere.

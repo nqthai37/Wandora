@@ -6,3 +6,5 @@ next-env.d.ts
 # Published by the product owners and the lecturer: byte for byte, never reformat.
 data
 travel-eval
+# Agent runs: kept exactly as the agent and eval.mjs wrote them.
+runs

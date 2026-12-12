@@ -1,0 +1,7 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "LOW",
+  "startedAt": "2026-12-12T01:31:26.120Z",
+  "requests": "E:\\Documents\\Advanced Web (AI)\\Wandora\\travel-eval\\dev-set\\requests.jsonl",
+  "data": "E:\\Documents\\Advanced Web (AI)\\Wandora\\data"
+}
