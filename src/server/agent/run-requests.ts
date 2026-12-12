@@ -13,6 +13,7 @@ import {
   type AgentResult,
   type DraftCheck,
   type ModelClient,
+  type Violation,
 } from "./loop";
 
 /**
@@ -51,6 +52,11 @@ export type RunLine = {
   error?: string;
 };
 
+/** What the model was sent, so a reader can check it holds no names. */
+export type PromptLine =
+  | { requestId: string; kind: "request"; text: string }
+  | { requestId: string; kind: "repair"; violations: Violation[] };
+
 type Model = ModelClient & { usage?(): Usage };
 
 /** The command line has no signed-in user; the trip comes from the requests file. */
@@ -86,10 +92,16 @@ export async function runRequests(options: {
   onRun?: (run: RunLine) => void;
   /** Wait between requests (not timed in any plan), for a model's calls-per-minute limit. */
   pauseMs?: number;
-}): Promise<{ plans: PlanLine[]; toolLog: ToolLogLine[]; runs: RunLine[] }> {
+}): Promise<{
+  plans: PlanLine[];
+  toolLog: ToolLogLine[];
+  runs: RunLine[];
+  prompts: PromptLine[];
+}> {
   const plans: PlanLine[] = [];
   const toolLog: ToolLogLine[] = [];
   const runs: RunLine[] = [];
+  const prompts: PromptLine[] = [];
 
   for (const [index, raw] of options.requests.entries()) {
     if (index > 0 && options.pauseMs)
@@ -103,13 +115,35 @@ export async function runRequests(options: {
     });
     const checkDraft = draftCheckFor(ctx);
     const model = options.makeModel();
+    // Record each prompt and repair round as the model is first sent it.
+    let sent = 0;
+    const logged: ModelClient = {
+      next: (messages, signal) => {
+        for (const m of messages.slice(sent)) {
+          if (m.role === "request")
+            prompts.push({
+              requestId: request.id,
+              kind: "request",
+              text: String(m.content),
+            });
+          if (m.role === "repair")
+            prompts.push({
+              requestId: request.id,
+              kind: "repair",
+              violations: m.violations,
+            });
+        }
+        sent = messages.length;
+        return model.next(messages, signal);
+      },
+    };
     const started = Date.now();
 
     let result: AgentResult | null = null;
     let error: string | undefined;
     try {
       result = await runAgent({
-        model,
+        model: logged,
         runTool,
         checkDraft,
         session: CLI_SESSION,
@@ -159,5 +193,5 @@ export async function runRequests(options: {
     runs.push(run);
     options.onRun?.(run);
   }
-  return { plans, toolLog, runs };
+  return { plans, toolLog, runs, prompts };
 }

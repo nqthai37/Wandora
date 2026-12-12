@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { geminiFromEnv } from "../src/server/agent/gemini-client";
+import { SYSTEM_PROMPT } from "../src/server/agent/prompt";
 import { runRequests } from "../src/server/agent/run-requests";
 import { loadCatalog } from "../src/server/data/catalog";
 
@@ -72,6 +73,8 @@ const out = await runRequests({
 writeFileSync(join(outDir, "plans.jsonl"), jsonl(out.plans));
 writeFileSync(join(outDir, "tool-log.jsonl"), jsonl(out.toolLog));
 writeFileSync(join(outDir, "runs.jsonl"), jsonl(out.runs));
+writeFileSync(join(outDir, "prompts.jsonl"), jsonl(out.prompts));
+writeFileSync(join(outDir, "system-prompt.txt"), SYSTEM_PROMPT + "\n");
 writeFileSync(
   join(outDir, "run.json"),
   JSON.stringify(
@@ -87,5 +90,5 @@ writeFileSync(
   ) + "\n",
 );
 console.log(
-  `\nWrote plans.jsonl, tool-log.jsonl, runs.jsonl and run.json to ${outDir}`,
+  `\nWrote plans.jsonl, tool-log.jsonl, runs.jsonl, prompts.jsonl, system-prompt.txt and run.json to ${outDir}`,
 );

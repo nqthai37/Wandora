@@ -169,6 +169,44 @@ describe("runRequests", () => {
   });
 });
 
+describe("the prompt log, so a reader can see what the model was sent", () => {
+  it("logs each request's prompt and each repair round, with no names", async () => {
+    const named = {
+      ...request("r1"),
+      budget: {
+        kind: "group",
+        total: 900000,
+        members: [{ id: "m1", name: "Linh Tran", email: "linh@example.com" }],
+      },
+      interests: { m1: ["history"] },
+    };
+    // First draft: m1 chooses nothing at stop 2; then a valid draft.
+    const noItem = stops.map((s, i) => (i === 1 ? { ...s, items: [] } : s));
+    const out = await runRequests({
+      catalog,
+      requests: [named],
+      makeModel: () =>
+        script(
+          { kind: "draft", draft: { stops: noItem } },
+          { kind: "draft", draft: { stops } },
+        ),
+    });
+    expect(out.prompts).toEqual([
+      {
+        requestId: "r1",
+        kind: "request",
+        text: expect.stringContaining('"interests":{"m1":["history"]}'),
+      },
+      {
+        requestId: "r1",
+        kind: "repair",
+        violations: [expect.objectContaining({ rule: "NO_ITEM" })],
+      },
+    ]);
+    expect(JSON.stringify(out.prompts)).not.toMatch(/Linh|example\.com/);
+  });
+});
+
 describe("pausing between requests, for the free tier's calls per minute", () => {
   it("waits between requests, and the wait is not counted in any plan's seconds", async () => {
     const started = Date.now();

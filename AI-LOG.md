@@ -441,3 +441,19 @@ Part: `src/server/agent/plan-trip.ts`, `tests/plan-trip.test.ts`, the shared dra
   figures are read, it failed three tests.
 - **Not done here:** the route and the screen (PR #10, Thái) and building `GroupTrip` from his
   group store.
+
+### The run logs its prompts — 12 December 2026
+
+Part: `src/server/agent/run-requests.ts`, `scripts/agent.ts`, `tests/run-requests.test.ts`.
+Test written and run red first.
+
+- **Changed - found while drafting the self-assessment.** The rubric asks that "the prompts in
+  your run log contain places and interests". The committed run held the tool log and tokens but
+  not the prompts, so a reader could not check them. The run now writes `prompts.jsonl` (each
+  request's prompt and each repair round, as the model was first sent them) and
+  `system-prompt.txt`.
+- **Proof the test can fail:** logging the raw request line (which held a name and an email in
+  the test) instead of the prompt sent, and leaving out repair rounds, each failed it.
+- **Slip:** my first scripted edit stopped on an import already split over lines, and the second
+  dropped a `>` from the return type; Prettier refused to parse it. Fixed before any test ran
+  green.
