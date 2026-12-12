@@ -76,26 +76,30 @@ export async function runAgent(input: {
   checkDraft: DraftCheck;
   session: Session;
   request: unknown;
+  priorUsage?: { elapsedMs: number; toolCalls: number };
 }): Promise<AgentResult> {
   const { model, runTool, checkDraft, session } = input;
-  const started = Date.now();
+  const started = Date.now() - Math.max(0, input.priorUsage?.elapsedMs ?? 0);
   const controller = new AbortController();
   let rejectOnTimeout: (error: TimeUp) => void = () => {};
   const timeUp = new Promise<never>((_, reject) => {
     rejectOnTimeout = reject;
   });
   timeUp.catch(() => {}); // handled by each race below
-  const timer = setTimeout(() => {
-    // Settle the deadline before abort listeners can reject the pending work.
-    rejectOnTimeout(new TimeUp());
-    controller.abort();
-  }, AGENT_LIMITS.timeoutMs);
+  const timer = setTimeout(
+    () => {
+      // Settle the deadline before abort listeners can reject the pending work.
+      rejectOnTimeout(new TimeUp());
+      controller.abort();
+    },
+    Math.max(0, AGENT_LIMITS.timeoutMs - (Date.now() - started)),
+  );
   const race = <T>(work: Promise<T>) => Promise.race([work, timeUp]);
 
   const messages: ModelMessage[] = [
     { role: "request", content: input.request },
   ];
-  let toolCalls = 0;
+  let toolCalls = Math.max(0, input.priorUsage?.toolCalls ?? 0);
   let drafts = 0;
   let best: { draft: unknown; violations: Violation[] } | null = null;
 
@@ -119,6 +123,7 @@ export async function runAgent(input: {
 
   try {
     for (;;) {
+      if (Date.now() - started >= AGENT_LIMITS.timeoutMs) return finish("time");
       const turn = await race(model.next([...messages], controller.signal));
       messages.push({ role: "model", turn });
 
@@ -138,7 +143,17 @@ export async function runAgent(input: {
               role: "tool",
               name: call.name,
               ok: false,
-              content: "The backend refused this call.",
+              // A refusal that names a field (the dispatcher's, safe to show)
+              // tells the model what to fix; anything else stays generic.
+              content:
+                error instanceof Error &&
+                typeof (error as { pointer?: unknown }).pointer === "string"
+                  ? {
+                      error: error.message,
+                      pointer: (error as unknown as { pointer: string })
+                        .pointer,
+                    }
+                  : "The backend refused this call.",
             });
           }
         }

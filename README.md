@@ -15,6 +15,31 @@ npm run dev
 
 Fill in `.env` locally. It is git-ignored and must never be committed.
 
+## Group planning
+
+Set `AUTH_SESSION_SECRET` to at least 32 random bytes before starting the app.
+Use a persistent, writable volume for `PLAN_STORE_PATH` (default `.data/plans.sqlite`).
+Use Node 24 with a single SQLite database shared by the application routes.
+
+1. In Group, create an account, enter a group name and budget, and create the group.
+2. Open its invitation link in another browser session, sign in as a second member and join.
+   Each member sets their own cap. A blank cap removes it. The owner sets the group total.
+   A solo traveler can use a one-member group.
+3. In Explore, choose a date with the time filter. Open a place to see its hours, menu
+   and map link. Start here selects that place as the origin.
+4. In Plan a trip, select dates and times, pin or remove candidates, then confirm.
+   Review the schedule and spending. After editing, recalculate before saving.
+   Check Saved from the second account before and after Save.
+
+The web flow ranks candidates using interests and travel minutes. After confirmation, Gemini uses the seven backend tools to build the schedule within the confirmed selection. The timetable option runs without a model. The web planner
+uses Open-Meteo. Offline tests use the frozen forecast.
+
+`PATCH /api/account` accepts `{"action":"cap","userId":"…","amount":100000}` with a bearer
+session. A different member ID returns 403. `GET /api/planner?id=<planId>` returns an empty
+list to other members until Save. `POST /api/planner` supports `propose`, `confirm` and
+`edit`. Invalid schedule edits return 422 with the rule name. Publication uses the
+[Save contract](docs/contract/save-plan.md).
+
 ## Checks
 
 Each check is one command. CI runs exactly these.
@@ -84,3 +109,44 @@ Rules for the coding assistant are in [`CLAUDE.md`](CLAUDE.md).
 
 The PA#2 model cost is **0 VND per save**: this endpoint makes no model calls.
 This does not estimate the PA#3 generation cost.
+
+## Run the agent on a requests file
+
+Needs `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` (see `.env.example`). Runs the agent on each
+request and writes the files `eval.mjs` reads:
+
+```sh
+npm run agent -- --requests travel-eval/dev-set/requests.jsonl --out runs/dev
+node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.jsonl \
+  --plans runs/dev/plans.jsonl --tools runs/dev/tool-log.jsonl
+```
+
+`--data <dir>` picks another data folder and `--model <id>` another Gemini model. Besides
+`plans.jsonl` and `tool-log.jsonl`, the folder gets `runs.jsonl` (status, limit, tool calls,
+seconds and tokens per request) and `run.json` (model and time of the run).
+
+## Model and cost per plan
+
+The agent uses **`gemini-3.5-flash-lite`** with low thinking. `gemini-3.8-flash` was tried first
+and returned "high demand" errors (503) on 12 December 2026; see the AI-LOG.
+
+Dev-set run of 12 December 2026, in `runs/dev-2026-12-12-prompts/` (`plans.jsonl`,
+`tool-log.jsonl`, `prompts.jsonl` with every prompt and repair round the model was sent,
+`system-prompt.txt`, `runs.jsonl` with tokens per request, and `eval-report.txt` and
+`eval-summary.json` from `eval.mjs`): **PASS**, 0 violations, 60 of 60 tool calls correctly
+shaped, p90 6.0 s, at most 10 tool calls. An earlier run the same morning, before prompts were
+logged, is kept in `runs/dev-2026-12-12/` (also PASS).
+
+Cost per plan, from the tokens in `runs.jsonl` and Google's paid prices for this model
+($0.30 per 1M input tokens, $2.50 per 1M output tokens, thinking included in output, as listed
+on 11 December 2026):
+
+|           | Tokens (12 plans) | Per plan | Price per 1M | Cost per plan    |
+| --------- | ----------------- | -------- | ------------ | ---------------- |
+| Input     | 329,627           | 27,469   | $0.30        | $0.00824         |
+| Output    | 3,890             | 324      | $2.50        | $0.00081         |
+| **Total** |                   |          |              | **about $0.009** |
+
+So 1,000 plans cost about $9. Input is most of it, because every model turn re-sends the whole
+conversation, including the search results. The run itself used the free tier and cost nothing;
+the free tier allows 15 calls a minute per model, hence `--pause 60` between requests.

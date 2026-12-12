@@ -7,6 +7,7 @@ import {
   AGENT_LIMITS,
   runAgent,
   type DraftCheck,
+  type ModelMessage,
   type ModelClient,
   type ModelTurn,
   type Session,
@@ -256,6 +257,34 @@ describe("time limit", () => {
   });
 });
 
+describe("a refused tool call", () => {
+  it("tells the model why, and which field, so it can repair the call", async () => {
+    let seen: ModelMessage[] = [];
+    const model: ModelClient = {
+      next: async (messages) => {
+        seen = messages;
+        return messages.length === 1 ? toolTurn(1) : draftTurn("ok");
+      },
+    };
+    const runTool: ToolRunner = async () => {
+      throw Object.assign(new Error('"type" must be one of cafe, museum.'), {
+        pointer: "/type",
+      });
+    };
+    await runAgent(input(model, { runTool }));
+
+    expect(seen.find((m) => m.role === "tool")).toEqual({
+      role: "tool",
+      name: "search_places",
+      ok: false,
+      content: {
+        error: '"type" must be one of cafe, museum.',
+        pointer: "/type",
+      },
+    });
+  });
+});
+
 describe("session, not the model, names the user and group", () => {
   it("passes the session to every tool, whatever the model's arguments say", async () => {
     const seen: Session[] = [];
@@ -279,4 +308,23 @@ describe("session, not the model, names the user and group", () => {
 
     expect(seen).toEqual([session]);
   });
+});
+
+it("deducts time and tool calls spent on the candidate screen", async () => {
+  const model = scripted([toolTurn(10)]);
+  const runTool = vi.fn(okTool);
+  const result = await runAgent(
+    input(model, { runTool, priorUsage: { toolCalls: 3, elapsedMs: 1000 } }),
+  );
+  expect(result.limit).toBe("tool-calls");
+  expect(runTool).toHaveBeenCalledTimes(9);
+  const expired = scripted([draftTurn("late")]);
+  expect(
+    (
+      await runAgent(
+        input(expired, { priorUsage: { toolCalls: 3, elapsedMs: 90000 } }),
+      )
+    ).limit,
+  ).toBe("time");
+  expect(expired.calls).toBe(0);
 });

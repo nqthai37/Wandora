@@ -52,7 +52,7 @@ function validStop(value: unknown, memberIds: Set<string>): value is Stop {
   );
 }
 
-function validPlan(value: unknown): value is Plan {
+export function validPlan(value: unknown): value is Plan {
   if (
     !object(value) ||
     !id(value.id) ||
@@ -115,6 +115,14 @@ export function validatePlan(
     const pointer = `/stops/${index}`;
     const start = Date.parse(stop.startsAt);
     const end = Date.parse(stop.endsAt);
+    const date = stop.startsAt.slice(0, 10);
+    if (
+      data.source === "published" &&
+      date !== plan.stops[index - 1]?.startsAt.slice(0, 10)
+    ) {
+      previousPlace = plan.startPlaceId;
+      previousEnd = Date.parse(date + plan.startsAt.slice(10));
+    }
     const travel =
       previousPlace === stop.placeId
         ? 0
@@ -135,7 +143,7 @@ export function validatePlan(
       Number.isFinite(forecastStart) &&
       start >= forecastStart &&
       end <= forecastStart + 7 * day;
-    if (!insideForecast)
+    if (!insideForecast && data.source !== "published")
       add(
         pointer,
         "weather-unavailable",
@@ -152,7 +160,6 @@ export function validatePlan(
       );
       continue;
     }
-    const date = stop.startsAt.slice(0, 10);
     const weekday = String(new Date(`${date}T00:00:00Z`).getUTCDay());
     const hours = place.hours?.[weekday];
     if (
@@ -180,6 +187,14 @@ export function validatePlan(
       )
     )
       add(pointer, "closed", "The stop is outside checked opening hours.");
+    if (
+      data.source === "published" &&
+      plan.members.some(
+        (member) =>
+          !stop.selections.some((line) => line.userId === member.userId),
+      )
+    )
+      add(pointer, "no-item", "Choose an item for every member at every stop.");
     for (const [lineIndex, line] of stop.selections.entries()) {
       const item = place.menu.find((candidate) => candidate.id === line.itemId);
       if (!item) {

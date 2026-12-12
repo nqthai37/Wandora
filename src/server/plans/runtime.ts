@@ -4,10 +4,12 @@ import { dirname, resolve } from "node:path";
 import { authenticateSession } from "./session";
 import { createSaveHandler } from "./save";
 import { PlanStore } from "./store";
+import { profile } from "../accounts";
+import { groupFields } from "../proposals";
 
 let store: PlanStore | undefined;
 
-function getStore(): PlanStore {
+export function getStore(): PlanStore {
   if (!store) {
     // Persistent runtime data must not be traced into the deployment bundle.
     const path = resolve(
@@ -21,6 +23,10 @@ function getStore(): PlanStore {
 }
 
 export const savePlan = createSaveHandler({
+  currentGroup: (plan) => {
+    const account = profile(getStore(), plan.creatorId);
+    return account.group?.id === plan.groupId ? groupFields(account) : null;
+  },
   store: getStore,
   authenticate: (request) =>
     authenticateSession(
