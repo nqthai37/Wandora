@@ -457,3 +457,12 @@ Test written and run red first.
 - **Slip:** my first scripted edit stopped on an import already split over lines, and the second
   dropped a `>` from the return type; Prettier refused to parse it. Fixed before any test ran
   green.
+
+### Dev-set run with prompts: PASS — 12 December 2026
+
+Run `runs/dev-2026-12-12-prompts/` at commit f3f06c8, same command plus the prompt log: PASS,
+12/12 plans with no violation, 60/60 tool calls correctly shaped, p90 6.0 s, at most 10 tool
+calls, 2 repair rounds in total. `prompts.jsonl` holds 12 request prompts and 2 repair rounds;
+none has an email address or a name field. Cost per plan about $0.009 (27,469 input and 324
+output tokens on average), in the README. The README now points at this run; the earlier one
+stays as it was written.
