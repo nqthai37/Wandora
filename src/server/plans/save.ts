@@ -154,7 +154,7 @@ export function createSaveHandler(deps: SaveDependencies) {
       };
       const fingerprint = JSON.stringify({ expectedVersion, confirmed });
       const scope = JSON.stringify([actor.userId, planId, key]);
-      return store.transaction(async (tx) => {
+      return await store.transaction(async (tx) => {
         const current = await tx.getPlan(planId);
         if (!current)
           return problem(
