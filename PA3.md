@@ -18,7 +18,7 @@ node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.js
 
 The public demo is deployed at https://wandora-pa3.onrender.com. Health check: https://wandora-pa3.onrender.com/api/health.
 
-Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Caps are 300,000 VND for members 1, 3 and 4 and 500,000 VND for member 2, so the lowest cap applies to member 2. All four use the same demo-only password, published here so graders can sign in.
+Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Caps on 13 December: member 1 650,000 VND (changed in the recording), member 2 500,000 VND, members 3 and 4 300,000 VND. Spending follows the lowest cap in the group, so each member may spend at most 300,000 VND. All four use the same demo-only password, published here so graders can sign in.
 
 | Handle         | Password                   |
 | -------------- | -------------------------- |
@@ -59,4 +59,10 @@ requests signed in as `pa3demo8b1bce1` (A) and `pa3demo8b1bce2` (B), all passing
 - Saving that draft twice with one idempotency key returns 200 both times, and B then sees
   exactly one new plan.
 
-The committed run remains at runs/dev-2026-12-12-prompts/. The recording link is pending.
+The committed run remains at runs/dev-2026-12-12-prompts/.
+
+## Recording
+
+[https://youtu.be/yh9uuxVYwAo](https://youtu.be/yh9uuxVYwAo) (3 min 32 s, no sound). On the deployment: member 1 signs in, shows the group and its
+caps, requests a two-day plan in Gemini mode, pins and removes candidates, reviews the draft with
+each member's spending, and saves it; member 4 then signs in and sees the saved plan.
