@@ -570,6 +570,56 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   checks are repeated after the fixes are deployed rather than claimed from before the move to
   PostgreSQL.
 
+### Main branch update — 13 December 2026
+
+- **OpenAI Codex:** Fast-forwarded local `main` from `ab33e66` to `de48eea`. The update
+  brought in the PostgreSQL fixes for Group member caps and Saved plans, restored the
+  candidate score separators, and finalized the PA3 self-assessment at 89/100.
+- **Verification:** Local `main` matched `origin/main` after the pull. The focused regression
+  tests could not start because the local install lacked Rolldown's Windows native binding.
+
+## PA#3 — Person B (Thái) and OpenAI Codex — 12–13 December 2026
+
+### Hosting and storage — 12 December
+
+- **Decision.** Thái chose Render Free and Supabase and configured the hosting credentials.
+  Codex adapted the storage code and Docker image and prepared [PR #13](https://github.com/nqthai37/Wandora/pull/13)
+  to deploy from `main`. The Render blueprint requires a manual deploy.
+- **Rejected.** The free instance had already lost the SQLite demo group after a spin-down.
+  We kept SQLite for local use and made production require `DATABASE_URL` instead of silently
+  starting a new empty database. This was a fresh setup. Codex recreated the four demo accounts
+  and their group through the public API and signed in again as each member.
+- **Changed.** PostgreSQL rejected the unquoted column name `user`. Codex quoted it in the
+  queries, added diagnostics for connection failures and bundled the Supabase root certificate
+  so the server could verify the database connection over TLS. The health check alone did not
+  exercise storage, so we also checked the account endpoint.
+
+### Save failure found by CI — 12 December
+
+- **Evidence.** [The first PR run](https://github.com/nqthai37/Wandora/actions/runs/48964135388)
+  passed 250 of 251 tests. The contract test forced a receipt insert to fail. The database
+  rolled back, but the rejected promise escaped the handler instead of returning the expected
+  HTTP 500 response.
+- **Changed.** In `ba4ab44`, Codex awaited the transaction inside the handler's `try` block.
+  We kept the existing test, which checks the error response, unpublished state and successful
+  retry. [The next run](https://github.com/nqthai37/Wandora/actions/runs/48964381250) passed
+  all five checks. The rollback test uses SQLite.
+
+### Review and public API check — 12–13 December
+
+- **Review.** Thái asked Codex to review and approve Person A's [PR #14](https://github.com/nqthai37/Wandora/pull/14).
+  Codex checked the member mapping and regression test against the Group screen and approved
+  `4561817` after all five checks passed. The change preserves the distinction between a zero
+  cap and no cap. Person A also fixed the Saved query to bind an ID only when supplied.
+- **Verified on 13 December.** Local `main` matched `origin/main` at `de48eea`. All four demo
+  logins returned the same four-member group with a budget of 1,000,000 VND. Member records
+  exposed `userId` and `capVnd` with the expected spelling. For each account, both
+  `GET /api/planner` and a request with a missing plan ID returned HTTP 200 and a JSON array.
+- **Discrepancy.** At the time of the check, `pa3demo8b1bce2` had a cap of 500,000 VND.
+  The other three had 300,000 VND each. This differs from the initial setup in `PA3.md`.
+  We left the live values in place. This check did not exercise the browser UI or repeat
+  the full private draft, Save and group visibility flow on PostgreSQL.
+
 ### Live re-check after the fixes — 13 December 2026
 
 Person A ran `check-live.mjs` (a scratch script, not in the repository) against the deployed
