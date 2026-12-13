@@ -522,3 +522,13 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   hand-in documents; it named `planner.tsx` and `AI-LOG.md` before the fix.
 - **Not a bug:** every member scored the same 5/10 with the same reason because the demo members
   share the same interests. The model only sees member ids, caps and interests.
+
+### The Saved page failed on PostgreSQL — 13 December 2026
+
+- **Found:** the live Saved page showed "Request failed.". Its query filtered by id with
+  `(? IS NULL OR id=?)`. PostgreSQL cannot tell the type of a parameter that is only compared with
+  `IS NULL` and refuses the query; SQLite accepts it, so the local tests passed.
+- **Changed:** the id filter is added to the query only when an id is asked for.
+- **Test, red first:** `tests/read-plans-postgres.test.ts` uses a store that refuses such a
+  parameter, as PostgreSQL does. It failed before the change and passes after. There is no
+  PostgreSQL in the tests, so the live page is the final check.
