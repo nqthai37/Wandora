@@ -515,7 +515,7 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
 
 ### Broken characters on the candidate screen — 13 December 2026
 
-- **Found:** each member's rating on the live candidate screen read "pa3demo… � 5/10 � …". The
+- **Found:** each member's rating on the live candidate screen showed U+FFFD between the name, the score and the reason. The
   `·` separators in `src/app/planner.tsx` had been saved as U+FFFD, as had the dash in two AI-LOG
   headings. Restored them.
 - **Test, red first:** `tests/no-broken-characters.test.ts` fails on any U+FFFD in `src/` or the
