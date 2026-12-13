@@ -6,7 +6,7 @@ The committed run re-scored PASS on all twelve requests. The Render Free deploym
 
 ## Still required
 
-- Record a screen demonstration of the full group flow and add its link to PA3.md. Credentials are shared with the team separately.
+- Record a screen demonstration of the full group flow and add its link to PA3.md. The demo accounts and password are in PA3.md.
 - Verify the remaining backend attack cases for weather, and inspect the deployed planner's visible limit warnings.
 - Review the provisional marks against deployed evidence.
 - Obtain teammate review, agree the final submission commit, push the pa3 tag and create the ZIP including .git. Keep the public deployment running until PA#4 grading finishes.

@@ -536,3 +536,9 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   the live server did. Before the change it failed with `capvnd` and `userid`; after, it passes.
 - **Rejected - a guard in the page only.** Showing "No cap" when the field is missing would hide
   a real cap, and the planner reads the same members.
+
+### Demo passwords in PA3.md — 13 December 2026
+
+- **Changed - the demo password is now published.** It had been kept out of the repository, but
+  the brief asks for the four test accounts in `PA3.md`, and a grader with only the handles
+  cannot sign in. The accounts are demo-only and share one password used nowhere else.
