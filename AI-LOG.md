@@ -569,3 +569,11 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   were broken on the live site for part of 12 and 13 December; the report says so, and the group
   checks are repeated after the fixes are deployed rather than claimed from before the move to
   PostgreSQL.
+
+### Live re-check after the fixes — 13 December 2026
+
+Person A ran `check-live.mjs` (a scratch script, not in the repository) against the deployed
+site with two demo accounts, by direct API requests. All 17 checks passed, Save on PostgreSQL
+included. Noted, not changed: member 2's cap is 500,000 while the others are 300,000, so
+`PA3.md` now says so; the Gemini draft had a single stop; each bad edit also reported `no-item`,
+because the test's selections covered two of the four members.
