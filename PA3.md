@@ -18,7 +18,7 @@ node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.js
 
 The public demo is deployed at https://wandora-pa3.onrender.com. Health check: https://wandora-pa3.onrender.com/api/health.
 
-Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Caps are 300,000 VND for members 1, 3 and 4 and 500,000 VND for member 2, so the lowest cap applies to member 2. All four use the same demo-only password, published here so graders can sign in.
+Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Caps on 13 December: member 1 650,000 VND (changed in the recording), member 2 500,000 VND, members 3 and 4 300,000 VND. Spending follows the lowest cap in the group, so each member may spend at most 300,000 VND. All four use the same demo-only password, published here so graders can sign in.
 
 | Handle         | Password                   |
 | -------------- | -------------------------- |
