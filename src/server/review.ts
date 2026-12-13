@@ -29,15 +29,15 @@ export async function readPlans(
   const { group } = await profile(store, user);
   if (!group) return [];
   const id = url.searchParams.get("id");
+  // The id filter is added only when asked for: PostgreSQL cannot type a
+  // parameter that is only compared with IS NULL, so the Saved page failed.
   const rows = await store.all(
     `SELECT payload FROM plans
 WHERE group_id=? AND
-(state='saved' OR creator_id=?)
-AND (? IS NULL OR id=?) ORDER BY created_at DESC`,
+(state='saved' OR creator_id=?)${id === null ? "" : " AND id=?"} ORDER BY created_at DESC`,
     group.id,
     user,
-    id,
-    id,
+    ...(id === null ? [] : [id]),
   );
   return rows.map(
     (row) => (JSON.parse(String(row.payload)) as { plan: Plan }).plan,
