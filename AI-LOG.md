@@ -619,3 +619,11 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   The other three had 300,000 VND each. This differs from the initial setup in `PA3.md`.
   We left the live values in place. This check did not exercise the browser UI or repeat
   the full private draft, Save and group visibility flow on PostgreSQL.
+
+### Live re-check after the fixes — 13 December 2026
+
+Person A ran `check-live.mjs` (a scratch script, not in the repository) against the deployed
+site with two demo accounts, by direct API requests. All 17 checks passed, Save on PostgreSQL
+included. Noted, not changed: member 2's cap is 500,000 while the others are 300,000, so
+`PA3.md` now says so; the Gemini draft had a single stop; each bad edit also reported `no-item`,
+because the test's selections covered two of the four members.

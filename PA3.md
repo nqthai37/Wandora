@@ -18,7 +18,7 @@ node travel-eval/eval.mjs --data data --requests travel-eval/dev-set/requests.js
 
 The public demo is deployed at https://wandora-pa3.onrender.com. Health check: https://wandora-pa3.onrender.com/api/health.
 
-Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Each member's cap is 300,000 VND. All four use the same demo-only password, published here so graders can sign in.
+Four demo accounts share the group PA3 Demo 8b1bce (1,000,000 VND total). Caps are 300,000 VND for members 1, 3 and 4 and 500,000 VND for member 2, so the lowest cap applies to member 2. All four use the same demo-only password, published here so graders can sign in.
 
 | Handle         | Password                   |
 | -------------- | -------------------------- |
@@ -41,8 +41,22 @@ the service running through PA#4 grading as far as the free plan allows.
 same search on a local build made with a fake, recognisable key found nothing either.
 
 **Group page after the move to PostgreSQL.** The checks above ran before the move. Afterwards the
-Group page crashed: PostgreSQL returned the member cap as `capvnd` instead of `capVnd`. The fix is
-in `src/server/accounts.ts` with a test in `tests/groups.test.ts` (AI-LOG, "The Group page
-crashed on the live site"). The group checks are repeated on the live site after it is deployed.
+Group page crashed (PostgreSQL returned the member cap as `capvnd` instead of `capVnd`) and the
+Saved page failed (a query parameter PostgreSQL could not type). Both are fixed, with tests, in
+`src/server/accounts.ts` and `src/server/review.ts` (AI-LOG, 12–13 December).
+
+**Re-checked on the live site, 13 December 2026, after the fixes were deployed.** Direct API
+requests signed in as `pa3demo8b1bce1` (A) and `pa3demo8b1bce2` (B), all passing:
+
+- A and B are in the same four-member group; A cannot change B's cap (403).
+- A manual draft keeps the pinned place and leaves out the removed one.
+- Before Save, B's plan list stays empty, B cannot read the draft by id, cannot save it (403)
+  and cannot edit it (404).
+- The edit request refuses, with 422 and the rule's name: a closed place (`closed`), a gap
+  shorter than the motorbike ride (`travel-time`), an invented place (`unknown-place`), an
+  invented item (`unknown-item`), and B spending far over the lowest cap (`personal-cap`).
+- Gemini mode returns a draft in 10 seconds with no validation errors; B still sees nothing.
+- Saving that draft twice with one idempotency key returns 200 both times, and B then sees
+  exactly one new plan.
 
 The committed run remains at runs/dev-2026-12-12-prompts/. The recording link is pending.
