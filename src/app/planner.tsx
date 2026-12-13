@@ -120,7 +120,7 @@ export default function Planner({
                 <p>{c.reason}</p>
                 {proposal.memberScores?.[c.id]?.map((m) => (
                   <p key={m.userId}>
-                    {member(m.userId)} � {m.score}/10 � {m.reason}
+                    {member(m.userId)} · {m.score}/10 · {m.reason}
                   </p>
                 ))}
               </div>
