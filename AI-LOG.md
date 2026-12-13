@@ -562,3 +562,10 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
 - **Test, red first:** `tests/read-plans-postgres.test.ts` uses a store that refuses such a
   parameter, as PostgreSQL does. It failed before the change and passes after. There is no
   PostgreSQL in the tests, so the live page is the final check.
+
+### Total agreed — 13 December 2026
+
+- **Decision - 89/100.** We kept the marks in Thái's self-assessment. The Group and Saved pages
+  were broken on the live site for part of 12 and 13 December; the report says so, and the group
+  checks are repeated after the fixes are deployed rather than claimed from before the move to
+  PostgreSQL.
