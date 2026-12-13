@@ -485,13 +485,37 @@ none has an email address or a name field. Cost per plan about $0.009 (27,469 in
 output tokens on average), in the README. The README now points at this run; the earlier one
 stays as it was written.
 
-### Browser candidate review � 12 December 2026
+### Browser candidate review — 12 December 2026
 
 Changed the initial Gemini shortlist to show per-member scores, reasons and a time-of-day frame before pinning. Both planning stages use one tool and time allowance. The recorded CLI evaluation predates this web change. Public verification is pending.
 
-### Public deployment verification � 12 December 2026
+### Public deployment verification — 12 December 2026
 
 Created four demo accounts and checked the public Render app. Gemini returned ten ranked candidates and a four-stop draft. Direct API checks verified search filters, pin/remove behavior, draft privacy before Save, visibility after Save, repeated Save, cross-member cap refusal, and rejection of invented places/items, hours, travel time, and an over-budget edit. Render Free spun down and cleared its ephemeral SQLite file during verification. Recreated the group. Demo passwords are kept out of the public repository.
+
+### Review of PR #12 and the live site — 12 December 2026
+
+Person A, with Claude Code. Thái's PR #12 (the web planner calling the agent, Docker and
+Render) was reviewed in a separate checkout at `bb730a3`, without touching his branch.
+
+- **Checks:** `npm run check` passed (251 tests) and the production build succeeded.
+- **Key search, built with a fake key.** The build ran with a recognisable fake key and session
+  secret. None of the 12 browser files held either, nor `GEMINI`, `generativelanguage`,
+  `@google/genai` or `NEXT_PUBLIC_`. On the live site, after the move to PostgreSQL, the 8 browser files gave the same
+  result for those and for `AIza`, `DATABASE_URL`, `postgres` and `supabase`; only the
+  planner's "Gemini" option label matched `GEMINI`.
+- **Direct requests, locally, as a grader would:** a member cannot change another's cap (403).
+  Before Save the second member cannot list, read, edit or save the draft. A closed place, a
+  member over the lowest cap, a gap shorter than the ride, an invented place and an invented
+  item are each refused with 422 and their rule. Save twice with one idempotency key gives one
+  shared plan, and only then does the second member see it.
+- **Found, not fixed (Thái's part):** Save checks with the product validator rather than
+  `validate_plan`; `/api/planner` errors use the problem type `about:blank`; the manual planner
+  can build a draft already over a low cap, which Save then refuses.
+- **Rejected - Claude creating the demo accounts on the live site.** A person creates them and
+  chooses the passwords; the check script reads them from the terminal, never from the chat.
+- **Not checked:** the rain rule (the live forecast was not over 60%) and places that close
+  after midnight, through Save.
 
 ### The Group page crashed on the live site — 12 December 2026
 
@@ -512,3 +536,36 @@ Person A, with Claude Code, on Thái's part while he was away. Part: `profile()`
   the live server did. Before the change it failed with `capvnd` and `userid`; after, it passes.
 - **Rejected - a guard in the page only.** Showing "No cap" when the field is missing would hide
   a real cap, and the planner reads the same members.
+
+### Demo passwords in PA3.md — 13 December 2026
+
+- **Changed - the demo password is now published.** It had been kept out of the repository, but
+  the brief asks for the four test accounts in `PA3.md`, and a grader with only the handles
+  cannot sign in. The accounts are demo-only and share one password used nowhere else.
+
+### Broken characters on the candidate screen — 13 December 2026
+
+- **Found:** each member's rating on the live candidate screen showed U+FFFD between the name, the score and the reason. The
+  `·` separators in `src/app/planner.tsx` had been saved as U+FFFD, as had the dash in two AI-LOG
+  headings. Restored them.
+- **Test, red first:** `tests/no-broken-characters.test.ts` fails on any U+FFFD in `src/` or the
+  hand-in documents; it named `planner.tsx` and `AI-LOG.md` before the fix.
+- **Not a bug:** every member scored the same 5/10 with the same reason because the demo members
+  share the same interests. The model only sees member ids, caps and interests.
+
+### The Saved page failed on PostgreSQL — 13 December 2026
+
+- **Found:** the live Saved page showed "Request failed.". Its query filtered by id with
+  `(? IS NULL OR id=?)`. PostgreSQL cannot tell the type of a parameter that is only compared with
+  `IS NULL` and refuses the query; SQLite accepts it, so the local tests passed.
+- **Changed:** the id filter is added to the query only when an id is asked for.
+- **Test, red first:** `tests/read-plans-postgres.test.ts` uses a store that refuses such a
+  parameter, as PostgreSQL does. It failed before the change and passes after. There is no
+  PostgreSQL in the tests, so the live page is the final check.
+
+### Total agreed — 13 December 2026
+
+- **Decision - 89/100.** We kept the marks in Thái's self-assessment. The Group and Saved pages
+  were broken on the live site for part of 12 and 13 December; the report says so, and the group
+  checks are repeated after the fixes are deployed rather than claimed from before the move to
+  PostgreSQL.
