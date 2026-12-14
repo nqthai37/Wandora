@@ -6,6 +6,7 @@ import { createToolRunner, type ToolLogEntry } from "../tools/dispatch";
 import { createToolHandlers } from "../tools/handlers";
 import { parseStops, type PlanStop } from "../tools/stops";
 import { validatePlan } from "../tools/validate-plan";
+import { trimToRules } from "./trim";
 import type { Usage } from "./gemini-client";
 import { requestPrompt } from "./prompt";
 import {
@@ -153,7 +154,8 @@ export async function runRequests(options: {
       error = e instanceof Error ? e.message : String(e);
     }
 
-    const stops = result ? stopsOf(result.draft) : [];
+    // After a limit the best draft may still break a rule: code trims it.
+    const stops = trimToRules(result ? stopsOf(result.draft) : [], ctx);
     const verdict = validatePlan(stops, ctx);
     const seconds = (result?.elapsedMs ?? Date.now() - started) / 1000;
     plans.push({
