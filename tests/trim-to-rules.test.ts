@@ -144,6 +144,20 @@ describe("trimToRules: code brings a draft back inside the rules", () => {
     const trimmed = trimToRules(show, ctx);
     expect(money(trimmed, ctx)).toEqual([]);
   });
+
+  // CI run on f9af613: o04's stops were all too dear, the trim dropped every
+  // one, and the plan failed with EMPTY_DAY.
+  it("fills a day the trim left empty with one stop that keeps every rule", () => {
+    const show = [overBudget[0]];
+    const trimmed = trimToRules(show, ctx);
+    expect(validatePlan(trimmed, ctx)).toMatchObject({ ok: true });
+    expect(trimmed).toHaveLength(1);
+    expect(trimmed[0].place).not.toBe("p065");
+  });
+
+  it("leaves an empty plan empty: code does not plan in the model's place", () => {
+    expect(trimToRules([], ctx)).toEqual([]);
+  });
 });
 
 describe("the command line after the repair limit", () => {
