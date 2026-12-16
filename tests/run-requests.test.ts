@@ -131,7 +131,12 @@ describe("runRequests", () => {
     expect(out.plans[0].toolCalls).toBe(12);
     expect(out.toolLog).toHaveLength(12);
     expect(out.runs[0]).toMatchObject({ status: "limit", limit: "tool-calls" });
-    expect(out.plans[0].stops).toEqual([]);
+    // Contract changed for PA#4 (CI run on c6bcf31, own request o11): the
+    // model gave no draft, so code plans one valid stop a day, and the run
+    // line says so. It used to leave the plan empty (EMPTY_DAY).
+    expect(out.runs[0]).toMatchObject({ fallback: true, violations: 0 });
+    expect(out.plans[0].stops).toHaveLength(1);
+    expect(out.plans[0].stops[0].date).toBe("2026-12-14");
   });
 
   it("keeps going when the model fails on one request", async () => {
@@ -146,9 +151,14 @@ describe("runRequests", () => {
       makeModel: flaky,
     });
     expect(out.plans.map((p) => p.requestId)).toEqual(["r1", "r2"]);
-    expect(out.plans[0]).toMatchObject({ stops: [], toolCalls: 0 });
+    // Contract changed for PA#4: a failed model still yields a valid plan,
+    // built by code and marked as a fallback; it used to be empty.
+    expect(out.plans[0]).toMatchObject({ toolCalls: 0 });
+    expect(out.plans[0].stops).toHaveLength(1);
+    expect(out.runs[0]).toMatchObject({ fallback: true, violations: 0 });
     expect(out.runs[0].error).toMatch(/429/);
     expect(out.plans[1].stops).toEqual(stops);
+    expect(out.runs[1].fallback).toBe(false);
   });
 
   it("adds up the model's tokens per request", async () => {

@@ -226,6 +226,35 @@ describe("the Gemini client", () => {
     expect(last.parts[0].text).toMatch(/closed on mon/);
   });
 
+  it("sends the loop's notice as text in the turn with the tool answers", async () => {
+    const { sent, generate } = fake(textReply('{"stops":[]}'));
+    const messages: ModelMessage[] = [
+      ...start,
+      {
+        role: "model",
+        turn: {
+          kind: "tools",
+          calls: [{ name: "get_weather", args: { date: "2026-12-14" } }],
+        },
+      },
+      { role: "tool", name: "get_weather", ok: true, content: { rain: [] } },
+      {
+        role: "notice",
+        text: "You have 2 tool calls left. Hand in your draft now.",
+      },
+    ];
+    await createGeminiClient({ model: "m", generate }).next(messages, signal);
+    const last = (
+      sent[0].contents as {
+        role: string;
+        parts: { text?: string; functionResponse?: unknown }[];
+      }[]
+    ).at(-1)!;
+    expect(last.role).toBe("user");
+    expect(last.parts[0].functionResponse).toBeDefined();
+    expect(last.parts.at(-1)!.text).toMatch(/2 tool calls left/);
+  });
+
   it("adds up the tokens of every call, for the cost per plan", async () => {
     const { generate } = fake(
       callReply([{ name: "get_menu", args: { place: "p001" } }]),

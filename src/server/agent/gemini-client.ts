@@ -79,6 +79,11 @@ export function toContents(messages: ModelMessage[]): Content[] {
       if (prev?.role === "user" && prev.parts?.[0]?.functionResponse)
         prev.parts.push(part);
       else contents.push({ role: "user", parts: [part] });
+    } else if (m.role === "notice") {
+      // In the same turn as the tool answers it follows, when there is one.
+      const prev = contents.at(-1);
+      if (prev?.role === "user") (prev.parts ??= []).push({ text: m.text });
+      else contents.push({ role: "user", parts: [{ text: m.text }] });
     } else {
       const lines = m.violations.map((v) => `- ${v.rule}: ${v.detail}`);
       contents.push({
