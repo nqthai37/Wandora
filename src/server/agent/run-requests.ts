@@ -6,6 +6,7 @@ import { createToolRunner, type ToolLogEntry } from "../tools/dispatch";
 import { createToolHandlers } from "../tools/handlers";
 import { parseStops, type PlanStop } from "../tools/stops";
 import { validatePlan } from "../tools/validate-plan";
+import { planEmptyDays, trimToRules } from "./trim";
 import type { Usage } from "./gemini-client";
 import { requestPrompt } from "./prompt";
 import {
@@ -44,6 +45,8 @@ export type RunLine = {
   warning: string | null;
   violations: number;
   repairRounds: number;
+  /** True when the model gave no stops and code planned the day(s) instead. */
+  fallback: boolean;
   toolCalls: number;
   seconds: number;
   modelCalls: number;
@@ -153,7 +156,11 @@ export async function runRequests(options: {
       error = e instanceof Error ? e.message : String(e);
     }
 
-    const stops = result ? stopsOf(result.draft) : [];
+    // After a limit the best draft may still break a rule: code trims it.
+    const trimmed = trimToRules(result ? stopsOf(result.draft) : [], ctx);
+    // No stops from the model at all: code plans, and the run line says so.
+    const fallback = trimmed.length === 0;
+    const stops = fallback ? planEmptyDays([], ctx) : trimmed;
     const verdict = validatePlan(stops, ctx);
     const seconds = (result?.elapsedMs ?? Date.now() - started) / 1000;
     plans.push({
@@ -183,6 +190,7 @@ export async function runRequests(options: {
       warning: result?.warning ?? null,
       violations: verdict.violations.length,
       repairRounds: result?.repairRounds ?? 0,
+      fallback,
       toolCalls: log.length,
       seconds,
       modelCalls: usage.calls,
