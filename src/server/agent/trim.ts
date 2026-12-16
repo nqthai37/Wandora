@@ -74,6 +74,15 @@ export function trimToRules(stops: PlanStop[], ctx: ToolContext): PlanStop[] {
   );
 }
 
+/**
+ * The command line's last resort when the model gave no stops at all (it
+ * used every tool call, or failed): one valid stop a day, chosen by code as in
+ * step 3 above. The run line marks such a plan as a fallback.
+ */
+export function planEmptyDays(stops: PlanStop[], ctx: ToolContext): PlanStop[] {
+  return fillEmptyDays(stops, ctx, true);
+}
+
 const STOP_MINUTES = 60;
 const hhmm = (n: number) =>
   `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
