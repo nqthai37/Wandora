@@ -81,11 +81,12 @@ The tool column counts correctly structured calls across all four sets.
 | ---------------------------------------------------------------------------------- | ------: | ------: | -------: | -----------: | ------------: | --------------------: |
 | [1](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154165881728) |  11.105 |   7.738 |    9.518 |        5.562 |         90/90 |                  0/18 |
 | [2](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154189996073) |   8.540 |  21.326 |    1.973 |       15.984 |         65/65 |                  0/18 |
+| [4](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154284030476) |   8.425 |  15.991 |    7.713 |       12.054 |         72/72 |                  0/18 |
 
-Across the first two attempts, 0 of 18 requests switched between a valid and an
-invalid plan. The dev p90 ranged from 8.540 to 11.105 s. The structure rate on
-dev was 100% both times (15/15 and 21/21). The job itself changed from pass to
-fail. The evaluator checks each set separately, so a pooled rate of 100% can
+Across the three attempts, 0 of 18 requests switched between a valid and an
+invalid plan. The dev p90 ranged from 8.425 to 11.105 s. The structure rate on
+dev was 100% each time (15/15, 21/21 and 13/13). The job itself went pass, fail,
+pass. The evaluator checks each set separately, so a pooled rate of 100% can
 hide a set with no calls.
 
 In attempt 2 both rain requests (o11 and o12) received HTTP 429 from Gemini.
@@ -104,8 +105,15 @@ CI #86 ran on a different commit (`250c4f2`). Its [agent log](https://github.com
 shows HTTP 429 on o01–o03 with a daily limit of 500 requests and a retry delay
 over 21 hours.
 
+That daily limit belongs to the Google Cloud project, so on 17 December we replaced the
+`GEMINI_API_KEY` secret with a key from a new project. The code, the evaluator and its inputs
+did not change. [Attempt 4](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154284030476)
+then re-ran the same commit and passed all four sets with no 429 in the agent logs.
+
 The p90 can hide a slow individual request. In attempt 1, o01 took 69.878 s and used
-12 calls. The other nine own requests finished in at most 7.738 s.
+12 calls. The other nine own requests finished in at most 7.738 s. In attempt 4, o01 again took
+74.023 s, with 5 calls, while the own p90 was 15.991 s. o01 is the slowest request we have, and
+it stays under the 90 s limit only by about 16 to 20 s.
 
 ### Cost of one CI run
 
