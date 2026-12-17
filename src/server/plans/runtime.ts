@@ -2,7 +2,7 @@ import "server-only";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { authenticateSession } from "./session";
-import { createSaveHandler } from "./save";
+import { createSaveHandler, type SaveDependencies } from "./save";
 import { PlanStore, SupabasePlanStore, type AppStore } from "./store";
 import { profile } from "../accounts";
 import { groupFields } from "../proposals";
@@ -29,11 +29,19 @@ export function getStore(): Promise<AppStore> {
   return store!;
 }
 
+/**
+ * The group as it is now, for Save to compare with the draft: a member who
+ * lowered a cap after the draft was made must not see it shared.
+ */
+export const currentGroupOf: NonNullable<
+  SaveDependencies["currentGroup"]
+> = async (plan, store) => {
+  const account = await profile(store, plan.creatorId);
+  return account.group?.id === plan.groupId ? groupFields(account) : null;
+};
+
 export const savePlan = createSaveHandler({
-  currentGroup: async (plan, store) => {
-    const account = await profile(store, plan.creatorId);
-    return account.group?.id === plan.groupId ? groupFields(account) : null;
-  },
+  currentGroup: currentGroupOf,
   store: getStore,
   authenticate: (request) =>
     authenticateSession(
