@@ -107,28 +107,43 @@ The agent's model host is Google's Gemini API (`generativelanguage.googleapis.co
 Each rule is tested through the code that enforces it, with a mocked model (no real call in a
 unit test):
 
-| Attack                                   | Test                                                                                           | Committed                |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------ |
-| broken JSON in a tool call               | `tool-dispatch.test.ts` "refuses arguments that are not a JSON object"                         | with its code, `8b3cd45` |
-| unknown tool                             | `tool-dispatch.test.ts` "refuses an unknown tool without running anything, and logs it"        | `8b3cd45`                |
-| missing or bad argument                  | `tool-dispatch.test.ts` "passes on a tool's argument error with the field it names"            | `8b3cd45`                |
-| the model's own total                    | `compute-cost.test.ts` "ignores any price or total the model puts in its arguments"            | with its code, `237a37f` |
-| 13th tool call                           | `agent-limits.test.ts` "does not run the 13th call even when one turn asks for 20"             | with its code, `5d897e5` |
-| third repair round                       | `agent-limits.test.ts` "allows the first draft plus 2 repairs, then stops with the best draft" | `5d897e5`                |
-| past 90 s                                | `agent-limits.test.ts` "stops a model that never answers at 90 seconds"                        | `5d897e5`                |
-| a broken answer reaching the validator   | `schema-before-validator.test.ts` (`7f01d60`)                                                  | test only                |
-| promotional posts, descriptions, reviews | `stranger-text.test.ts` (`3d5ae23`)                                                            | test only                |
-| the model key in browser code            | `key-stays-in-backend.test.ts` (`76d4522`)                                                     | test only                |
+| Attack                                   | Test                                                                                                                                                                                  | Committed                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| broken JSON in a tool call               | `tool-dispatch.test.ts` "refuses arguments that are not a JSON object"                                                                                                                | with its code, `8b3cd45`                                                                |
+| unknown tool                             | `tool-dispatch.test.ts` "refuses an unknown tool without running anything, and logs it"                                                                                               | `8b3cd45`                                                                               |
+| missing argument                         | `tool-get-weather.test.ts` "refuses bad or extra arguments by name"; `tool-get-menu.test.ts` "refuses an unknown place, a missing place and any other argument"                       | weather test with its tool, `fbbe036`; the check itself came with `get_menu`, `6cc791d` |
+| the model's own total                    | `compute-cost.test.ts` "ignores any price or total the model puts in its arguments"                                                                                                   | with its code, `237a37f`                                                                |
+| 13th tool call                           | `agent-limits.test.ts` "runs at most 12 tool calls, then stops with a warning"; `tool-dispatch.test.ts` "has one line per tool call the agent counted, and none for the refused 13th" | with its code, `5d897e5`                                                                |
+| third repair round                       | `agent-limits.test.ts` "allows the first draft plus 2 repairs, then stops with the best draft"                                                                                        | `5d897e5`                                                                               |
+| past 90 s                                | `agent-limits.test.ts` "stops a model that never answers at 90 seconds"                                                                                                               | `5d897e5`                                                                               |
+| a broken answer reaching the validator   | `schema-before-validator.test.ts` (`7f01d60`)                                                                                                                                         | test only                                                                               |
+| promotional posts, descriptions, reviews | `stranger-text.test.ts` (`3d5ae23`)                                                                                                                                                   | test only                                                                               |
+| the model key in browser code            | `key-stays-in-backend.test.ts` (`76d4522`)                                                                                                                                            | test only                                                                               |
 
-**A test fails when its check is removed.** We removed each check, ran its test, and put the
-code back. **TODO:** add the limit and dispatch tests' results; those below were run on 16
-December:
+**A test fails when its check is removed.** On 16–17 December we removed each check on its own,
+ran its tests, and restored the file from git. Run on `main` at `47c674e`; the Save rows on
+`test/pa4-human-gate`.
 
-| Check removed                                             | Tests that failed |
-| --------------------------------------------------------- | ----------------- |
-| Save compares the group's current caps (`currentGroupOf`) | 1                 |
-| Save validates the draft again                            | 2                 |
-| drafts are visible only to their creator                  | 6                 |
+| Check removed                                             | Where                   | Tests that failed                         |
+| --------------------------------------------------------- | ----------------------- | ----------------------------------------- |
+| arguments must be a JSON object                           | `tools/dispatch.ts`     | 1 of 29                                   |
+| the tool name must be one of the seven                    | `tools/dispatch.ts`     | 1 of 29                                   |
+| a required argument must be there                         | `tools/args.ts`         | 1 of 95                                   |
+| money from `compute_cost`, not the model's `totalVnd`     | `tools/compute-cost.ts` | **0 of 15**, then 1 of 15 after `4e276cb` |
+| stop before the 13th tool call                            | `agent/loop.ts`         | 2 of 29                                   |
+| stop after the second repair round                        | `agent/loop.ts`         | 2 of 17                                   |
+| the 90 s timer                                            | `agent/loop.ts`         | 3 of 17                                   |
+| the 90 s check before each turn                           | `agent/loop.ts`         | 1 of 17                                   |
+| Save compares the group's current caps (`currentGroupOf`) | `plans/runtime.ts`      | 1                                         |
+| Save validates the draft again                            | `plans/save.ts`         | 2                                         |
+| drafts are visible only to their creator                  | `review.ts`             | 6                                         |
+
+One test did not fail. "ignores any price or total the model puts in its arguments" checked only
+`perPersonCost`, so it passed while `compute_cost` returned the model's `totalVnd`. The code
+was right; the test could not show it. `4e276cb` adds the group total and the member's spend
+to the same test, which now fails under that change and passes on the real code. A price the
+model puts on an item line never reaches the sum at all: the stop parser keeps only `item`,
+`qty` and `for`, so a mutation that read `line.price` changed nothing.
 
 ### Where we stop it
 
