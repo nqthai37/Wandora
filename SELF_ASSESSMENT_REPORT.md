@@ -13,6 +13,8 @@ Team 23127078 and 23127116. Total claimed **69/100**.
 
 ## What we did not manage
 
-We have no independently replayable report on another team. We cannot observe the
+Only two attempts completed all four sets on the same commit. GitHub cancelled
+the third before scoring the dev set. We have no independently replayable report
+on another team. We cannot observe the
 held-out inputs or their latency in the grader's container. The dev estimate assumes
 the grader receives working credentials.

@@ -240,7 +240,7 @@ exported and the test uses the deployed function (`c99256f`).
 
 ## 5. Red-team report
 
-We could not verify a target assignment in the Classroom stream or assignment comments
+We could not verify a target assignment in the Classroom stream, Classwork or assignment comments
 on 17 December. We have no observations from an assigned deployment and claim zero
 for this criterion. The 13 checks above concern our own deployment only.
 
