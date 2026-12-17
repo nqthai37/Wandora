@@ -115,6 +115,12 @@ This does not estimate the PA#3 generation cost.
 
 ## Run the agent on a requests file
 
+For PA#4 marking, allow HTTPS to `generativelanguage.googleapis.com` (port 443).
+Inject `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` from the separately
+supplied `marking.env` into the process environment. The CLI needs no database or
+session credentials. Replace the request path below with the held-out JSONL file
+and pass `--data data` for the published catalog.
+
 Needs `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` (see `.env.example`). Runs the agent on each
 request and writes the files `eval.mjs` reads:
 
