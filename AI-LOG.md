@@ -708,3 +708,25 @@ Part: `tests/compute-cost.test.ts` (`4e276cb`), test only.
 - **Rejected - Claude's first own-price mutation as evidence.** It made `compute_cost` read a
   price from the item line, but the stop parser keeps only `item`, `qty` and `for`, so the code it
   changed was never reached. The test passing there proved nothing either way.
+
+## PA#4 — Person B (Thái) and OpenAI Codex — 17 December 2026
+
+Thái asked Codex to handle his PA#4 checklist and confirmed the order for merging
+green pull requests. Codex submitted the GitHub approvals through Thái's signed-in
+account. It checked the rule on main and captured the [branch pattern](docs/evidence/pa4-main.jpg)
+and the [required checks](docs/evidence/pa4-eval.jpg).
+
+- **Integration check.** Codex combined the changes from PRs #21–#24 locally on
+  47c674e. In #22, Save still obtains the current group from the creator's profile.
+  Exporting the lookup lets the test exercise the same function that Save uses.
+  In #24, the money test checks the group total and member spend as well as the
+  per-person result. Vitest initially failed to load Rolldown on Windows. After
+  installing its matching 1.2.18 native binding locally, all 289 tests in 30 files
+  passed. These tests use mocks and cannot measure live model latency.
+- **Merge decision.** The first green checks on #22 became stale when #21 landed
+  as adeddf4. Codex updated the branch and waited for the new checks. The rule
+  requires both a current branch and a passing eval.
+- **Marking setup.** Codex checked the environment variables in scripts/agent.ts
+  and the Gemini client. It documented the model host in the README and prepared
+  an external configuration template. A template alone cannot authenticate a run.
+  No key was committed or tested during this step.
