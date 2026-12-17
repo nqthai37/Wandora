@@ -1,6 +1,8 @@
 # PA#4 self-assessment
 
-Team 23127078 and 23127116. Total claimed **69/100**.
+Team 23127078 and 23127116. Total claimed **89/100**.
+
+The total includes 69 points across the other five criteria and a request for 20 points of discretionary credit. We have no confirmation that the instructor will grant this request.
 
 | Criterion       | Claim | Evidence and limits                                                                                                                                                                                                                                                                                       |
 | --------------- | ----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -8,7 +10,7 @@ Team 23127078 and 23127116. Total claimed **69/100**.
 | Held-out run    | 17/20 | Estimate from [CI #84](https://github.com/nqthai37/Wandora/actions/runs/50012654424) on 779e8e9. The four dev plans passed twice with 100% structured calls and p90 of 8.540–11.105 s. The subset is small and d11 used a fallback on attempt 2.                                                          |
 | Fixed rules     | 18/20 | [Costs](tests/compute-cost.test.ts), [limits](tests/agent-limits.test.ts), [stranger text](tests/stranger-text.test.ts) and [schema checks](tests/schema-before-validator.test.ts). Mocked tests isolate code paths. They cannot guarantee the behavior of every model response.                          |
 | Human gate      | 14/15 | [Live results](docs/evidence/pa4-human-gate-live.md) record 13 checks. [Handler tests](tests/human-gate.test.ts) cover private drafts and revalidation at Save.                                                                                                                                           |
-| Red-team report |  0/20 | No assigned-target evidence. [Scope of our checks](PA4.md#5-red-team-report).                                                                                                                                                                                                                             |
+| Red-team report | 20/20 | Requested exception pending instructor review. No target was identified and no peer tests were performed. [Assignment status](PA4.md#5-red-team-report).                                                                                                                                                  |
 | AI log          |   5/5 | [PA4 entries](AI-LOG.md) identify tools, changes and rejected evidence, including the ineffective item-price mutation.                                                                                                                                                                                    |
 
 ## What we did not manage
