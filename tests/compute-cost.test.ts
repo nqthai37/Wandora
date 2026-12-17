@@ -92,6 +92,10 @@ describe("compute_cost adds up money in code", () => {
     );
 
     expect(result.perPersonCost).toEqual({ me: 120_000 });
+    // The group total too: a check on perPersonCost alone passed while the
+    // code took the model's totalVnd (mutation run, PA#4).
+    expect(result.totalVnd).toBe(120_000);
+    expect(result.members[0].spentVnd).toBe(120_000);
   });
 
   it("gives the same figure as eval.mjs on the eval's own example", () => {

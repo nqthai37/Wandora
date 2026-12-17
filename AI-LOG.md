@@ -627,3 +627,84 @@ site with two demo accounts, by direct API requests. All 17 checks passed, Save 
 included. Noted, not changed: member 2's cap is 500,000 while the others are 300,000, so
 `PA3.md` now says so; the Gemini draft had a single stop; each bad edit also reported `no-item`,
 because the test's selections covered two of the four members.
+
+## PA#4 — Person A, with Claude Code — 14–17 December 2026
+
+Person A worked with Claude Code (Claude Opus 5.5). Claude asked before every commit and push,
+and the person approved each one. Claude never signed in to the live site: the person ran the
+deployment checks from their own terminal.
+
+### Own requests and the eval gate in CI — 14 December 2026
+
+Part: `evals/own/` (`fa228aa`), the `eval` job in `.github/workflows/ci.yml` (`7ed7e93`).
+
+- **Asked:** 14 of our own requests, including the injection cases of session 6 slide 21, in the
+  repository before any change that handles them, and a CI job that runs the real model and
+  `eval.mjs`.
+- **Decided:** the free tier allows 15 model calls a minute, so a pull request runs four dev requests (d03, d04, d08, d11)
+  with a 60 s pause between requests, and a tag runs all of them.
+- **First run:** exit 2, not a gate failure: the `GEMINI_API_KEY` secret was not set. Person A
+  added it on GitHub; Claude has no access to the repository settings.
+- **Rejected - changing the rain or the injection inside `data/`.** `eval.mjs` and the data stay
+  byte for byte as published, so `make-data.mjs` builds separate rain and injected copies under
+  `.eval-data/`, which git ignores.
+
+### The gate blocked PR #20, three times — 14–16 December 2026
+
+Part: `src/server/agent/trim.ts`, `run-requests.ts`, `loop.ts`, `gemini-client.ts`.
+
+- **Red 1, run 49204046132:** o04 `OVER_AMOUNT` (1,800,000 VND for p065-m2 against a 120,000 amount) and o12 `RAIN`. **Changed** (`bd66b23` test, then
+  `f9af613`): after the limits, code drops what the validator names and gives a costly stop its
+  cheapest item. The model's total is never used.
+- **Rejected - the same trim in the web planner.** It turned the existing test "reports what a
+  draft still breaks" red: on the screen the user must see what is still wrong. The change in
+  `plan-trip.ts` was reverted; the test was not touched.
+- **Red 2:** o04 `EMPTY_DAY`; the trim had emptied a day. **Changed** (`07eb719`, then
+  `c6bcf31`): one stop that passes every rule fills an emptied day. The first version broke two
+  `run-requests` tests; it was narrowed to plans the model actually drafted.
+- **Red 3:** o11 `EMPTY_DAY`; the model used all 12 tool calls and handed in no draft. Person A
+  chose "warn early and a code fallback". **Changed:** the model is told once, with 2 calls left,
+  to hand in its draft (`143b4d1`, `ed6bc69`); with no draft at all, code plans a marked fallback
+  (`a00b431`). Two tests expected an empty plan, so the contract change is its own commit,
+  `581c710`, with the reason, before the code.
+- **Rejected - more tool calls or another repair round.** The limits stay fixed constants.
+- **Green on `a00b431`.** Said plainly in PA4.md: o04 still stopped at the repair limit and passed
+  only because of the trim.
+
+### Guardrail tests — 16 December 2026
+
+Part: `tests/stranger-text.test.ts`, `schema-before-validator.test.ts`,
+`key-stays-in-backend.test.ts` (`3d5ae23`, `7f01d60`, `76d4522`), tests only.
+
+- **Changed - the key test was wrong first.** Its first version failed on the real code: client
+  components import types from `src/server`, and `.env.example` mentions `NEXT_PUBLIC_` in a
+  comment. Neither reaches the browser. It now skips `import type` (TypeScript erases it) and
+  looks only for definitions of `NEXT_PUBLIC_` or `VITE_` names.
+- **Checked:** each new test was made to fail by removing what it guards, then the code was put
+  back.
+
+### Human gate — 16 December 2026
+
+Part: `tests/human-gate.test.ts` (`1ce419e`), `src/server/plans/runtime.ts` (`c99256f`),
+`scripts/check-gates.mjs` (`8298271`), evidence in `docs/evidence/pa4-human-gate-live.md`.
+
+- **Found:** Save refuses a draft after a member lowers their cap only because `runtime.ts`
+  passes the group check to the Save handler. No test covered that wiring; without it the new
+  test saw Save return 200. The function is now exported, and the test uses the deployed one.
+- **Checked:** the script held 14 of 14 on a local server with no `.env`, and Person A ran it
+  against the deployment: 13 of 13 held, and member 2's cap was put back.
+- **Rejected - Claude entering the demo password.** The live site is not a local or test host.
+  The script reads the password from `WANDORA_PASSWORD`, which Person A typed into `Read-Host`.
+
+### Mutation run of the fixed rules — 17 December 2026
+
+Part: `tests/compute-cost.test.ts` (`4e276cb`), test only.
+
+- **Asked:** for each fixed rule, remove its check and show a test fails.
+- **Found:** "ignores any price or total the model puts in its arguments" passed while
+  `compute_cost` returned the model's `totalVnd`; it checked only `perPersonCost`. **Changed:**
+  the same test now also checks the group total and the member's spend, and fails under that
+  mutation. The code did not change.
+- **Rejected - Claude's first own-price mutation as evidence.** It made `compute_cost` read a
+  price from the item line, but the stop parser keeps only `item`, `qty` and `for`, so the code it
+  changed was never reached. The test passing there proved nothing either way.

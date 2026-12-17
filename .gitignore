@@ -41,3 +41,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# copies of data/ built by evals/own/make-data.mjs
+/.eval-data/

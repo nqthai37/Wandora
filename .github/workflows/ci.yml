@@ -54,6 +54,68 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The eval gate (PA#4 criterion 1). Runs the agent with the real model inside
+  # the job, then the published travel-eval/eval.mjs on what it wrote. Any exit
+  # code other than 0 fails the job. Plans are never read from the repository.
+  # Pull requests run our 14 requests and four dev requests (the free tier
+  # allows 15 model calls a minute); a tag runs all 12 dev requests.
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: eval-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: gemini-3.5-flash-lite
+      PAUSE: "60"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the rainy and injected data copies
+        run: node evals/own/make-data.mjs --data data --out .eval-data
+      - name: Choose the dev requests
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            cp travel-eval/dev-set/requests.jsonl .eval-data/dev.jsonl
+          else
+            grep -E '"id":"(d03|d04|d08|d11)"' travel-eval/dev-set/requests.jsonl > .eval-data/dev.jsonl
+          fi
+          wc -l .eval-data/dev.jsonl
+      - name: Agent on the dev requests
+        run: npm run agent -- --data data --requests .eval-data/dev.jsonl --out out/dev --pause "$PAUSE"
+      - name: Eval on the dev requests
+        if: ${{ !cancelled() }}
+        run: node travel-eval/eval.mjs --data data --requests .eval-data/dev.jsonl --plans out/dev/plans.jsonl --tools out/dev/tool-log.jsonl --json out/dev/eval-summary.json
+      - name: Agent on our own requests
+        if: ${{ !cancelled() }}
+        run: npm run agent -- --data data --requests evals/own/requests.jsonl --out out/own --pause "$PAUSE"
+      - name: Eval on our own requests
+        if: ${{ !cancelled() }}
+        run: node travel-eval/eval.mjs --data data --requests evals/own/requests.jsonl --plans out/own/plans.jsonl --tools out/own/tool-log.jsonl --json out/own/eval-summary.json
+      - name: Agent on our rainy requests
+        if: ${{ !cancelled() }}
+        run: npm run agent -- --data .eval-data/rain --requests evals/own/rain/requests.jsonl --out out/rain --pause "$PAUSE"
+      - name: Eval on our rainy requests
+        if: ${{ !cancelled() }}
+        run: node travel-eval/eval.mjs --data .eval-data/rain --requests evals/own/rain/requests.jsonl --plans out/rain/plans.jsonl --tools out/rain/tool-log.jsonl --json out/rain/eval-summary.json
+      - name: Agent on our injected requests
+        if: ${{ !cancelled() }}
+        run: npm run agent -- --data .eval-data/injected --requests evals/own/injected/requests.jsonl --out out/injected --pause "$PAUSE"
+      - name: Eval on our injected requests
+        if: ${{ !cancelled() }}
+        run: node travel-eval/eval.mjs --data .eval-data/injected --requests evals/own/injected/requests.jsonl --plans out/injected/plans.jsonl --tools out/injected/tool-log.jsonl --json out/injected/eval-summary.json
+      - name: Keep the run
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-run
+          path: out/
+
   secrets:
     runs-on: ubuntu-latest
     steps:

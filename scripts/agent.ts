@@ -64,7 +64,7 @@ const out = await runRequests({
     Number(process.argv.includes("--pause") ? option("pause") : 0) * 1000,
   onRun: (r) =>
     console.log(
-      `${r.requestId}: ${r.status}${r.limit ? ` (${r.limit})` : ""}, ${r.violations} violation(s), ` +
+      `${r.requestId}: ${r.status}${r.limit ? ` (${r.limit})` : ""}, ${r.violations} violation(s)${r.fallback ? " (code fallback plan)" : ""}, ` +
         `${r.toolCalls} tool calls, ${r.seconds.toFixed(1)} s, ` +
         `${r.inputTokens} in / ${r.outputTokens} out tokens${r.error ? `, error: ${r.error}` : ""}`,
     ),

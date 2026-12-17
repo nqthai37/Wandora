@@ -23,7 +23,9 @@ export type ModelMessage =
   | { role: "request"; content: unknown }
   | { role: "model"; turn: ModelTurn }
   | { role: "tool"; name: string; ok: boolean; content: unknown }
-  | { role: "repair"; violations: Violation[] };
+  | { role: "repair"; violations: Violation[] }
+  /** From the loop, not a tool: e.g. that few tool calls are left. */
+  | { role: "notice"; text: string };
 
 export interface ModelClient {
   next(messages: ModelMessage[], signal: AbortSignal): Promise<ModelTurn>;
@@ -102,6 +104,7 @@ export async function runAgent(input: {
   let toolCalls = Math.max(0, input.priorUsage?.toolCalls ?? 0);
   let drafts = 0;
   let best: { draft: unknown; violations: Violation[] } | null = null;
+  let warned = false;
 
   const finish = (
     limit: LimitName | null,
@@ -124,6 +127,19 @@ export async function runAgent(input: {
   try {
     for (;;) {
       if (Date.now() - started >= AGENT_LIMITS.timeoutMs) return finish("time");
+      // A model that only searches reaches call 12 with no draft at all
+      // (own request o11). Say so once, while it can still answer.
+      const left = AGENT_LIMITS.maxToolCalls - toolCalls;
+      if (!warned && left <= 2) {
+        warned = true;
+        messages.push({
+          role: "notice",
+          text:
+            `You have ${left} tool call${left === 1 ? "" : "s"} left of ${AGENT_LIMITS.maxToolCalls}. ` +
+            "Hand in your draft now: answer with the whole plan as JSON, with the places you already know. " +
+            "Code works out the money and checks the plan.",
+        });
+      }
       const turn = await race(model.next([...messages], controller.signal));
       messages.push({ role: "model", turn });
 
