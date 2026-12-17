@@ -100,7 +100,9 @@ was cancelled after 4 min 30 s. GitHub gave the shared `eval-refs/heads/main` sl
 [CI #86](https://github.com/nqthai37/Wandora/actions/runs/50028596289) after PR #26
 merged. The agent finished d03, d04 and d08 with 5, 4 and 2 tool calls respectively.
 The dev evaluator never ran, so we excluded this attempt from the comparison.
-CI #86 ran on a different commit (`250c4f2`).
+CI #86 ran on a different commit (`250c4f2`). Its [agent log](https://github.com/nqthai37/Wandora/actions/runs/50028596289/job/154220180123)
+shows HTTP 429 on o01–o03 with a daily limit of 500 requests and a retry delay
+over 21 hours.
 
 The p90 can hide a slow individual request. In attempt 1, o01 took 69.878 s and used
 12 calls. The other nine own requests finished in at most 7.738 s.
