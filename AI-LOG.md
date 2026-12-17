@@ -730,3 +730,15 @@ and the [required checks](docs/evidence/pa4-eval.jpg).
   and the Gemini client. It documented the model host in the README and prepared
   an external configuration template. A template alone cannot authenticate a run.
   No key was committed or tested during this step.
+
+### Report review — 17 December 2026
+
+- **Changed.** Codex revised the comparison in [PA4.md](PA4.md#repeated-runs)
+  after checking the job logs. Attempt 2 logged 65 correctly structured calls
+  out of 65 overall, but the two rain requests logged no calls at all. We kept
+  the failed rain result alongside the aggregate percentage.
+- **Rejected.** We excluded [attempt 3](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154217416421)
+  from the latency range because it stopped before the dev evaluator ran. The
+  next workflow ran on a different commit. Counting it would change the comparison.
+- **Evidence boundary.** The 13 live checks exercise Wandora. We did not count
+  them as observations of another team's deployment.
