@@ -95,6 +95,46 @@ describe("tool-call limit", () => {
     expect(result.shared).toBe(false);
   });
 
+  // CI run on c6bcf31: on own request o11 the model spent all 12 calls
+  // searching and never handed in a draft, so the plan was empty.
+  it("tells the model once, with 2 calls left, to hand in its draft now", async () => {
+    const seen: ModelMessage[][] = [];
+    const model: ModelClient = {
+      async next(messages) {
+        seen.push(messages);
+        return toolTurn(1);
+      },
+    };
+    await runAgent(input(model));
+
+    const notices = (ms: ModelMessage[]) =>
+      ms.filter((m) => m.role === "notice");
+    // Calls 1-10 are done when the model is next asked: 2 are left.
+    expect(notices(seen[9])).toEqual([]);
+    expect(notices(seen[10])).toEqual([
+      {
+        role: "notice",
+        text: expect.stringMatching(/2 tool calls left[^]*draft[^]*now/i),
+      },
+    ]);
+    // Said once, not on every turn after.
+    expect(notices(seen.at(-1)!)).toHaveLength(1);
+  });
+
+  it("warns at once when a run starts with few calls left", async () => {
+    const seen: ModelMessage[][] = [];
+    const model: ModelClient = {
+      async next(messages) {
+        seen.push(messages);
+        return toolTurn(1);
+      },
+    };
+    await runAgent(
+      input(model, { priorUsage: { elapsedMs: 0, toolCalls: 11 } }),
+    );
+    expect(seen[0].filter((m) => m.role === "notice")).toHaveLength(1);
+  });
+
   it("does not run the 13th call even when one turn asks for 20", async () => {
     const runTool = vi.fn(okTool);
     const model = scripted([toolTurn(20), draftTurn("late")]);
