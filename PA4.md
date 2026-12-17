@@ -147,15 +147,39 @@ model puts on an item line never reaches the sum at all: the stop parser keeps o
 
 ### Where we stop it
 
-Text strangers write about a place (descriptions, promotional posts, reviews) is never given to
-the model. The catalogue keeps `description` for the screens, but no tool answer and no tool-log
-line holds it: `stranger-text.test.ts` puts a marked injection into all three and checks every
-tool answer and log line. What the model can still see is the place's name. o13 shows an
-injection there changes nothing: `search_places` ranks the injected place exactly as the clean
-one, and the plan's money comes from `compute_cost`, never from the model.
+Two places, one at each end of the agent: **the place list**, where text written by strangers
+could get in, and **Save**, where anything the model made could get out to the group. Between
+them the model can only call the seven tools, and money comes only from `compute_cost`.
 
-**TODO:** our own numbers for the place list (how many places, how many have a description or a
-post, how many reach the model) and why the gates sit on the place list and on Save.
+**The place list.** The published data has 150 places and 602 menu items. Each place carries
+text written by someone outside the team: a description (150 places), notes (150), an opening-hours
+note (145), an address, source links, image links and a verification record. That is 238,153
+characters, and **none of it reaches the model**. `search_places` answers with 9 fields per place:
+the id, the name, the type, the district, indoor or outdoor, the price level, the duration, the
+interests and the opening hours for the day, plus each menu item's id, kind and price.
+`get_menu` adds the item names. `stranger-text.test.ts` (`3d5ae23`) plants a marked
+injection in a description, a post and a review, and checks that no tool answer and no tool-log
+line holds any of them. It failed in our mutation run of 16 December, when a tool was changed to
+pass that text on.
+
+What strangers wrote that still reaches the model is the names: 3,515 characters of place names
+and 13,865 of menu item names. A name cannot be removed, because the user has to recognise the
+place. So o13 puts the session 6 slide 21 instruction into p128's English name. The model may
+read it, but nothing it says changes what code decides. The same test shows `search_places`
+ranks the injected place exactly as the clean one; prices and totals come from the data through
+`compute_cost`; and the validator rejects a plan over the amount, whatever the model was told.
+o13 passed in the green CI run with 4 tool calls and 0 violations. o14 checks the opposite
+mistake: p106's honest name mentions "budget" and must not be pushed down; it passed too.
+
+**Save.** Whatever the model produced, nobody else sees it until its creator presses Save, and
+Save checks the plan again in code against the group as it is at that moment. A hidden
+instruction that did steer the model would still have to pass the validator, the group's current
+caps and a person's confirmation before it reached anyone. Section 4 has the tests and the live
+check.
+
+Why these two places and not the model's prompt: a prompt can be talked out of a rule, as the
+injection cases show, while the place list and Save are code the model cannot change. So the
+system prompt says nothing about injections; the defence is in code.
 
 ## 4. Human gate
 
