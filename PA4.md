@@ -73,8 +73,8 @@ costly stop its cheapest item.
 ### Repeated runs
 
 We compared attempts of [CI #84](https://github.com/nqthai37/Wandora/actions/runs/50012654424)
-on [779e8e9](https://github.com/nqthai37/Wandora/commit/779e8e9). Each attempt ran the
-same 18 requests. Each p90 is the evaluator's result for that set, in seconds.
+on [779e8e9](https://github.com/nqthai37/Wandora/commit/779e8e9). The table includes
+attempts that evaluated all 18 requests. Each p90 is the evaluator's result for that set, in seconds.
 The tool column counts correctly structured calls across all four sets.
 
 | Attempt                                                                            | Dev p90 | Own p90 | Rain p90 | Injected p90 | Correct calls | Plans with violations |
@@ -94,6 +94,13 @@ failed with `TOOL_STRUCTURE: no tool calls logged`. Its 1.973 s p90 measures
 fallback behavior. The injected set passed with only three calls, all on o13.
 The o14 log reported a daily quota error. We kept the failed result and left
 the evaluator and its inputs unchanged.
+
+[Attempt 3](https://github.com/nqthai37/Wandora/actions/runs/50012654424/job/154217416421)
+was cancelled after 4 min 30 s. GitHub gave the shared `eval-refs/heads/main` slot to
+[CI #86](https://github.com/nqthai37/Wandora/actions/runs/50028596289) after PR #26
+merged. The agent finished d03, d04 and d08 with 5, 4 and 2 tool calls respectively.
+The dev evaluator never ran, so we excluded this attempt from the comparison.
+CI #86 ran on a different commit (`250c4f2`).
 
 The p90 can hide a slow individual request. In attempt 1, o01 took 69.878 s and used
 12 calls. The other nine own requests finished in at most 7.738 s.
