@@ -1,5 +1,7 @@
 # AI-LOG
 
+Person A is Quách Châu Hạo Kiệt (23127078). Person B is Nguyễn Quang Thái (23127116).
+
 ## Tools
 
 | Tool                          | Used for                                                                                                                                                   |
