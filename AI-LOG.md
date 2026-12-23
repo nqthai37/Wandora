@@ -5,6 +5,7 @@
 | Tool                          | Used for                                                                                                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code (Claude Opus 5.5) | Harness: Next.js scaffold, check scripts, `CLAUDE.md`, permissions, CI workflow                                                                            |
+| Claude Code (Claude Opus 5.6) | PA#5, Person A: logs, dashboard and alert, manual mode, holidays, problem reports, post-mortem, eval check                                                 |
 | OpenAI Codex                  | Person B: read class brief and rubric, inspect A's harness, specify save-plan contract, implement route/validator and contract tests, verify gate evidence |
 
 ## Person B - 9 November 2026
@@ -742,3 +743,135 @@ and the [required checks](docs/evidence/pa4-eval.jpg).
   next workflow ran on a different commit. Counting it would change the comparison.
 - **Evidence boundary.** The 13 live checks exercise Wandora. We did not count
   them as observations of another team's deployment.
+
+## PA#5 — Person A, with Claude Code — 23 December 2026
+
+Person A worked with Claude Code (Claude Opus 5.6). The person chose each part and approved every
+push. One commit, `a5f84f2`, was made locally on the words "go on"; it was pushed after the person
+asked for it. Claude read GitHub's job logs through the person's signed-in browser and changed
+nothing there. Nothing below has run on the live site yet: "locally" means a throwaway SQLite
+database.
+
+### Run logs and traces — 23 December 2026
+
+Part: `src/server/run-log.ts`, `src/server/ops.ts`, `/ops` (`a5f84f2`).
+
+- **Asked:** one id that finds every log line of a plan, with each tool call, model call, repair
+  round and validator run as its own step.
+- **Found:** a 500 showed "Request failed." to the user and left nothing for us. The new test
+  expected one log line and got none. The cause is now logged, and the user still sees only the
+  short message.
+- **Changed - lines of one request could come back out of order.** Two requests of the same run in
+  one millisecond were sorted wrongly. The test "joins the proposal, the plan's final validator run
+  and Save" caught it when the full suite ran. The counter that orders lines started
+  again at 0 for each request; now all requests share one (`b4357b0`).
+- **Decided:** prompts and usernames are not logged, and keys, email addresses and database
+  addresses are removed from any line. `/ops` stays closed when no token is set.
+
+### The model in production and what one plan costs — 23 December 2026
+
+- **Model:** `gemini-3.5-flash-lite`, called from the server only.
+- **Measured,** by adding up `costUsd` of the `model.call` lines of one run id:
+
+  | Run                                    | Model calls | Tokens in / out | Cost     |
+  | -------------------------------------- | ----------- | --------------- | -------- |
+  | `be529950-ca2a-43b6-87de-88611ade758e` | 7           | 40,196 / 1,151  | $0.01494 |
+  | `d8aa37bc-1b07-46f8-92b0-d33356ba346c` | 8           | 55,663 / 564    | $0.01811 |
+
+- **Limits of this number:** two plans, run locally with the real model. The cost is the measured
+  tokens at the paid price ($0.30 and $2.50 per million). Our key is on the free tier, so we were
+  not charged. In the second run the first of the 8 calls failed with a 503 and cost nothing.
+
+### When the model fails — 23 December 2026
+
+Part: `src/server/review.ts`, `candidate-review.ts`, `agent/plan-trip.ts` (`ba08bb0`).
+
+- **Found:** the command-line agent had a fallback and the web planner did not. Four of the five
+  new tests failed first.
+- **Changed:** code now chooses the places or builds the timetable, only from the places the user
+  confirmed. A red notice says so, and nothing is shared before Save.
+- **Wrong - Claude wrote that the website failed on 17 December.** It said so in the commit message,
+  a test comment and the text for the pull request. It had only read the old code; no log shows a
+  user meeting the error. Looking for the evidence for the post-mortem showed there was none. The
+  test comment is corrected in `c855793`; the commit message is pushed and stays, so the post-mortem
+  corrects it.
+
+### Dashboard, SLO, alert and spending cap — 23 December 2026
+
+Part: `src/server/metrics.ts`, `src/server/alert.ts`, `src/app/ops/` (`b4357b0`).
+
+- **Decided:** 90% of agent plans come from the model within 60 seconds. A plan made by code counts
+  as bad, or an outage would look healthy. One bad plan alone does not fire the alert.
+- **Wrong - Claude's first alert fired at exactly 90%.** It compared the share of bad plans with
+  1 minus the target, and 1 - 0.9 is slightly less than 0.1 in floating point. The test "does not
+  fire while at least 90% of plans are good" caught it. The alert now compares the share of good
+  plans with the target.
+- **Checked:** with an invalid key, two plans were made by code and the alert fired on the second.
+  It has not fired on the live site yet.
+
+### Manual mode — 23 December 2026
+
+Part: `src/app/manual.tsx`, `src/app/arrange.ts`, `src/server/review.ts` (`e49f538`).
+
+- **Changed - the name "manual".** The API used it for a timetable made by code. That one is now
+  only the fallback, and "manual" means that a person builds the schedule.
+- **Changed - a weak test of Claude's.** Its test for counting edits swallowed errors and only
+  expected more than zero, so a wrong count could pass. It now expects an exact number.
+- **Changed - two tests, not the code.** They used a stop before the trip's first hour, which the
+  request schema already refuses. They now run past the last hour, which the validator names.
+- **Not checked:** dragging with a real mouse. The browser tool's drag did nothing, so the drop was
+  tested with simulated drag events.
+- **Rejected - using Claude's own test run as a timing.** It saved in 42.8 seconds, but a script
+  pressed the buttons. The comparison needs a person.
+
+### Public holidays — 23 December 2026
+
+Part: `src/shared/holidays.ts`, `search_places`, `get_weather` (`e9a1af9`, `ffb328c`).
+
+- **Rejected - a validator rule that closes places on a holiday.** The published data does not say
+  that they close. The screen says "opening hours not confirmed" instead, and the validator is
+  unchanged.
+- **Rejected - editing a test to fit a new type.** Returning no rain value as `null` broke the types
+  of `tests/data-catalog.test.ts`. The code returns an empty list instead.
+- **Wrong - Claude reported that every check passed while the agent command was broken.** The
+  holidays were imported through `@/`, which Next and Vitest resolve and the command-line agent does
+  not. All 353 tests, the types and the build were green. [CI #91][ci91] caught it: all four sets
+  failed with `Cannot find package '@/shared'`. `ffb328c` fixes the imports, and
+  `tests/agent-cli.test.ts` starts the real command; it failed before the fix.
+- **Limit:** the dates of 27 July come from news reports of the law, not from its text.
+
+### Problem reports — 23 December 2026
+
+Part: `src/server/reports.ts`, `src/app/report-stop.tsx` (`26708fb`).
+
+- **Decided:** a report is linked to the run id of its plan, so `/ops` opens the log that explains
+  the stop. The list there shows no names, and a report on a draft stays private.
+- **Limit:** the holidays and the reports were tested together. The commit `e9a1af9` was not tested
+  alone.
+
+### Post-mortem — 23 December 2026
+
+Part: `docs/postmortem/2026-12-17-gemini-daily-quota.md` (`c855793`).
+
+- **Found:** the logs told more than `PA4.md`. Five of the ten eval runs that met the daily limit
+  were green; [CI #86][ci86] passed with 15 of 18 plans made by code.
+- **Wrong - Claude's draft did not match the logs.** It said that four pull requests caused 16 eval
+  runs that day, and that two runs had passed before the first red one. Counting again from the job
+  list gave five pull requests, 24 runs and three. The document was corrected before the commit.
+- **Not proved:** why Gemini answered again at 18:05. We conclude that the key was replaced, and the
+  document says that this is a conclusion.
+
+### The eval fails when the model did not answer — 23 December 2026
+
+Part: `scripts/check-model-answered.mjs`, the eval job in `ci.yml` (`e275400`).
+
+- **Asked:** a run like #86 must be red. Person A approved the change to the workflow.
+- **Rejected - changing `eval.mjs`.** It stays as published; the new check is a separate step.
+- **Decided:** one request over the daily limit fails the job, and so does a set in which code made
+  more than half of the plans. Up to half is allowed, because the limit per minute can take a few
+  requests in a normal run.
+- **Checked:** the check failed on a real run with an invalid key. Its rule, replayed on the logs of
+  22 eval runs of 17 December, marks all ten runs that met the daily limit as red.
+
+[ci86]: https://github.com/nqthai37/Wandora/actions/runs/50028596289/job/154220180123
+[ci91]: https://github.com/nqthai37/Wandora/actions/runs/51282102707
