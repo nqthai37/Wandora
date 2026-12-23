@@ -469,6 +469,13 @@ async function buildPlan(
     );
     if (edits !== null) log.add("plan.edited", { edits });
     await tx.putPlan({ plan, data });
+    if (shared)
+      await tx.run(
+        "INSERT INTO snapshots VALUES (?,?,?)",
+        plan.id,
+        plan.version,
+        JSON.stringify({ plan, editedBy: user }),
+      );
     return { plan, cost, errors, warning };
   });
 }
