@@ -20,6 +20,8 @@ export type Proposal = {
     { userId: string; score: number; reason: string }[]
   >;
   usage?: { elapsedMs: number; toolCalls: number };
+  /** Shown in red: why code, not the model, chose these places. */
+  notice?: string;
   pinned?: string[];
   removed?: string[];
 };
@@ -98,6 +100,7 @@ export async function propose(
   user: string,
   body: Record<string, unknown>,
   id?: string,
+  extra: Pick<Proposal, "usage" | "notice"> = {},
 ) {
   const { proposal, group, members, days } = await prepareProposal(
     store,
@@ -142,6 +145,7 @@ export async function propose(
       "Try a wider time window for at least eight places.",
     );
   proposal.candidates = candidates;
+  Object.assign(proposal, extra);
   return persistProposal(store, user, group.id, proposal);
 }
 export async function loadProposal(

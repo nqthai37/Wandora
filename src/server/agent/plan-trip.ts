@@ -61,7 +61,7 @@ export type TripDraft = {
 const todayInHcmc = () =>
   new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
-type Model = ModelClient & { modelId?: string; usage?(): Usage };
+export type Model = ModelClient & { modelId?: string; usage?(): Usage };
 
 /** The model, with each call and each repair round as a step in the log. */
 function loggedModel(model: Model, log: RunLog | undefined): ModelClient {

@@ -1,10 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { profile, RequestError, type Profile } from "./accounts";
-import { proposeWithAgent } from "./candidate-review";
+import { generateRanking, proposeWithAgent } from "./candidate-review";
 import { byId } from "./catalog";
 import { geminiFromEnv } from "./agent/gemini-client";
-import { planTrip } from "./agent/plan-trip";
+import { planTrip, type Model } from "./agent/plan-trip";
 import { loadCatalog } from "./data/catalog";
 import {
   dates,
@@ -19,7 +19,7 @@ import {
 import { checkedData, forecast, type Weather } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
-import { createRunLog, type RunLog } from "./run-log";
+import { createRunLog, errorText, type RunLog } from "./run-log";
 import type { AppStore } from "./plans/store";
 import type { Plan } from "./plans/types";
 
@@ -46,21 +46,57 @@ WHERE group_id=? AND
     (row) => (JSON.parse(String(row.payload)) as { plan: Plan }).plan,
   );
 }
+/** The two places the web planner asks a model. Tests pass a fake. */
+export type Ai = {
+  rank: (...args: Parameters<typeof generateRanking>) => Promise<unknown>;
+  planner: () => Model;
+};
+const gemini: Ai = {
+  rank: generateRanking,
+  planner() {
+    if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL)
+      throw new RequestError(
+        "AI planning needs a model configured on the server.",
+        503,
+      );
+    return geminiFromEnv();
+  },
+};
+/** The model or its answer failed. A mistake in the request is not one. */
+const modelFailed = (error: unknown) =>
+  !(error instanceof RequestError) || [502, 504].includes(error.status);
+
 export async function review(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
   getWeather: () => Promise<Weather> = forecast,
+  ai: Ai = gemini,
 ) {
   const mode = body.mode === "agent" ? "agent" : "manual";
   if (body.action === "propose") {
     const id = randomUUID();
     const log = createRunLog(store, id);
-    return log.phase("propose", { user, mode }, () =>
-      mode === "agent"
-        ? proposeWithAgent(store, user, body, undefined, log, id)
-        : propose(store, user, body, id),
-    );
+    return log.phase("propose", { user, mode }, async () => {
+      if (mode === "manual") return propose(store, user, body, id);
+      const started = Date.now();
+      try {
+        return await proposeWithAgent(store, user, body, ai.rank, log, id);
+      } catch (error) {
+        if (!modelFailed(error)) throw error;
+        log.add("fallback.used", {
+          level: "warn",
+          phase: "propose",
+          error: errorText(error),
+        });
+        return propose(store, user, body, id, {
+          // What the failed attempt used still counts towards the limits.
+          usage: { toolCalls: 3, elapsedMs: Date.now() - started },
+          notice:
+            "Gemini did not answer, so these places are scored by code from your group's interests and travel time.",
+        });
+      }
+    });
   }
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
@@ -72,7 +108,7 @@ export async function review(
   return log.phase(
     body.action,
     { user, ...(body.action === "confirm" ? { mode } : {}) },
-    () => buildPlan(store, user, body, getWeather, before, candidate, log),
+    () => buildPlan(store, user, body, getWeather, before, candidate, log, ai),
   );
 }
 async function buildPlan(
@@ -83,6 +119,7 @@ async function buildPlan(
   before: Profile,
   candidate: Proposal,
   log: RunLog,
+  ai: Ai,
 ) {
   const { id } = candidate;
   const resumed = Date.now();
@@ -91,11 +128,7 @@ async function buildPlan(
   let warning: string | null = null;
   if (body.action === "confirm" && (candidate.usage || body.mode === "agent")) {
     const { pinned, removed } = selection(candidate, body);
-    if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL)
-      throw new RequestError(
-        "AI planning needs a model configured on the server.",
-        503,
-      );
+    const model = ai.planner();
     const catalog = { ...loadCatalog() };
     catalog.weather = (date) => {
       const rain = Array.from(
@@ -105,7 +138,10 @@ async function buildPlan(
       );
       return rain.every(Number.isFinite) ? { rain, holiday: null } : undefined;
     };
-    const result = await planTrip({
+    const allowed = candidate.candidates
+      .map((c) => c.id)
+      .filter((id) => !removed.includes(id));
+    const run = planTrip({
       session: { userId: user, groupId: before.group!.id },
       trip: {
         groupId: before.group!.id,
@@ -125,31 +161,52 @@ async function buildPlan(
         elapsedMs: (candidate.usage?.elapsedMs ?? 0) + Date.now() - resumed,
       },
       catalog,
-      model: geminiFromEnv(),
+      model,
       log,
-      selection: {
-        frame: candidate.frame,
-        allowed: candidate.candidates
-          .map((c) => c.id)
-          .filter((id) => !removed.includes(id)),
-        pinned,
-      },
+      selection: { frame: candidate.frame, allowed, pinned },
     });
-    if (!result.draft)
-      throw new RequestError(result.warning ?? "No draft returned.", 422);
-    warning = result.warning;
-    generated = result.draft.stops.map((s) => ({
-      placeId: s.place,
-      startsAt: timestamp(s.date, s.start),
-      endsAt: timestamp(s.date, s.end),
-      selections: s.items.flatMap((item) =>
-        (item.for ?? before.members.map((m) => m.userId)).map((userId) => ({
-          userId,
-          itemId: item.item,
-          quantity: item.qty,
-        })),
-      ),
-    }));
+    // With no usable draft, `generated` stays empty and code builds the
+    // timetable below, from the confirmed places only.
+    const fallBack = (why: string, error: string) => {
+      log.add("fallback.used", { level: "warn", phase: "confirm", error });
+      warning = `${why} Code built this timetable from your confirmed places instead. It has not been shared: review it, and press Save.`;
+    };
+    let result: Awaited<typeof run> | undefined;
+    try {
+      result = await run;
+    } catch (error) {
+      if (!modelFailed(error)) throw error;
+      fallBack("Gemini did not answer.", errorText(error));
+    }
+    const places = result?.draft?.stops.map((s) => s.place) ?? [];
+    const usable =
+      places.length > 0 &&
+      places.every((id) => allowed.includes(id)) &&
+      pinned.every((id) => places.includes(id));
+    if (result && !usable) {
+      const why = result.limit
+        ? {
+            "tool-calls": "The agent stopped after 12 tool calls.",
+            "repair-rounds": "The agent stopped after 2 repair rounds.",
+            time: "The agent stopped after 90 seconds.",
+          }[result.limit]
+        : "The agent gave no usable plan.";
+      fallBack(why, why);
+    }
+    if (result && usable) warning = result.warning;
+    if (result?.draft && usable)
+      generated = result.draft.stops.map((s) => ({
+        placeId: s.place,
+        startsAt: timestamp(s.date, s.start),
+        endsAt: timestamp(s.date, s.end),
+        selections: s.items.flatMap((item) =>
+          (item.for ?? before.members.map((m) => m.userId)).map((userId) => ({
+            userId,
+            itemId: item.item,
+            quantity: item.qty,
+          })),
+        ),
+      }));
   }
   return store.transaction(async (tx) => {
     const account = await profile(tx, user);

@@ -137,7 +137,7 @@ export async function proposeWithAgent(
   const expired = () =>
     new RequestError(
       "The 90-second planning limit was reached before candidate review.",
-      422,
+      504,
     );
   const remaining = AGENT_LIMITS.timeoutMs - (Date.now() - start);
   if (remaining <= 0) throw expired();

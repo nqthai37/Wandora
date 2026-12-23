@@ -110,6 +110,7 @@ export default function Planner({
             Suggestions use group interests and travel time. Pin must-see places
             or remove ones to skip.
           </p>
+          {proposal.notice && <p role="alert">{proposal.notice}</p>}
           {proposal.frame && <p>{proposal.frame}</p>}
           {proposal.candidates.map((c) => (
             <div key={c.id} className="row stop">
