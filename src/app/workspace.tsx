@@ -4,6 +4,7 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Plan } from "@/server/plans/types";
 import Planner from "./planner";
+import Community from "./community";
 import { PlaceCard, MyPlaces } from "./journal";
 import SavedTrips from "./saved-trips";
 import Image from "next/image";
@@ -110,17 +111,22 @@ export default function Workspace({ places }: { places: Place[] }) {
             <span>✳</span> Wandora
           </button>
           <div className="tabs">
-            {["Explore", "My places", "Plan a trip", "Group", "Saved"].map(
-              (name) => (
-                <button
-                  key={name}
-                  aria-pressed={tab === name}
-                  onClick={() => go(name)}
-                >
-                  {name}
-                </button>
-              ),
-            )}
+            {[
+              "Explore",
+              "My places",
+              "Plan a trip",
+              "Group",
+              "Saved",
+              "Community",
+            ].map((name) => (
+              <button
+                key={name}
+                aria-pressed={tab === name}
+                onClick={() => go(name)}
+              >
+                {name}
+              </button>
+            ))}
           </div>
           <button className="outline" onClick={() => go("Group")}>
             {account?.handle || "Sign in"}
@@ -331,10 +337,13 @@ export default function Workspace({ places }: { places: Place[] }) {
               go("Explore");
             }}
           />
+        ) : tab === "Community" ? (
+          <Community places={places} />
         ) : tab === "Group" || !group ? (
           <section className="panel">
             <div className="row">
               <h2>{account.handle} · Groups</h2>
+              <small>Account ID · {account.user}</small>
               <button
                 className="plain"
                 onClick={() => {

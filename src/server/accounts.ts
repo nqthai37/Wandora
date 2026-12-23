@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS personal_places (
  visited TEXT, stars INTEGER CHECK (stars BETWEEN 1 AND 5), note TEXT,
  PRIMARY KEY(uid,place), CHECK(stars IS NULL OR visited IS NOT NULL)
 );
+CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, author TEXT NOT NULL, place TEXT NOT NULL, message TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS hearts(post TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(post,uid));
+CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY, post TEXT NOT NULL, author TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS companions(uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS blocks(uid TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(uid,target));
+CREATE TABLE IF NOT EXISTS safety_reports(id TEXT PRIMARY KEY, reporter TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL);
 `);
 }
 export function secret() {

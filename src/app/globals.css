@@ -311,6 +311,24 @@ article > img {
 .place-map img {
   border-radius: 0;
 }
+.social {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.social select,
+.social input {
+  max-width: 100%;
+  min-width: 0;
+}
+.social input {
+  flex: 1 1 12rem;
+}
+.social .stop {
+  margin-top: 1.5rem;
+}
 .stop {
   border-top: 1px solid var(--line);
   padding: 16px 0;
