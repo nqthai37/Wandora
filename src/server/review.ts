@@ -19,6 +19,8 @@ import {
 import { checkedData, forecast, type Weather } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
+import { checkAlert } from "./alert";
+import { SPEND_CAP_USD, spentLastDay } from "./metrics";
 import { createRunLog, errorText, type RunLog } from "./run-log";
 import type { AppStore } from "./plans/store";
 import type { Plan } from "./plans/types";
@@ -62,6 +64,16 @@ const gemini: Ai = {
     return geminiFromEnv();
   },
 };
+const NO_BUDGET = "Today's model budget is used up.";
+/** Before each model use: our own cap, below what the key could spend. */
+async function checkBudget(store: AppStore) {
+  if ((await spentLastDay(store)) >= SPEND_CAP_USD)
+    throw new RequestError(NO_BUDGET, 502);
+}
+/** Why code took over, in words for the user. */
+const reason = (error: unknown) =>
+  errorText(error) === NO_BUDGET ? NO_BUDGET : "Gemini did not answer.";
+
 /** The model or its answer failed. A mistake in the request is not one. */
 const modelFailed = (error: unknown) =>
   !(error instanceof RequestError) || [502, 504].includes(error.status);
@@ -77,10 +89,11 @@ export async function review(
   if (body.action === "propose") {
     const id = randomUUID();
     const log = createRunLog(store, id);
-    return log.phase("propose", { user, mode }, async () => {
+    const work = log.phase("propose", { user, mode }, async () => {
       if (mode === "manual") return propose(store, user, body, id);
       const started = Date.now();
       try {
+        await checkBudget(store);
         return await proposeWithAgent(store, user, body, ai.rank, log, id);
       } catch (error) {
         if (!modelFailed(error)) throw error;
@@ -93,9 +106,15 @@ export async function review(
           // What the failed attempt used still counts towards the limits.
           usage: { toolCalls: 3, elapsedMs: Date.now() - started },
           notice:
-            "Gemini did not answer, so these places are scored by code from your group's interests and travel time.",
+            reason(error) +
+            " These places are scored by code from your group's interests and travel time.",
         });
       }
+    });
+    // A plan is counted at its confirm request; here only a failure is new.
+    return work.catch(async (error) => {
+      if (mode === "agent") await checkAlert(store);
+      throw error;
     });
   }
   if (body.action !== "edit" && body.action !== "confirm")
@@ -105,11 +124,20 @@ export async function review(
   // Logged from here on: the id is known to be this user's own.
   const candidate = await loadProposal(store, before, id);
   const log = createRunLog(store, id);
-  return log.phase(
+  // A trip proposed by the agent is planned by it too.
+  const planner = candidate.usage ? "agent" : mode;
+  const agent = body.action === "confirm" && planner === "agent";
+  const work = log.phase(
     body.action,
-    { user, ...(body.action === "confirm" ? { mode } : {}) },
+    { user, ...(body.action === "confirm" ? { mode: planner } : {}) },
     () => buildPlan(store, user, body, getWeather, before, candidate, log, ai),
   );
+  if (!agent) return work;
+  try {
+    return await work;
+  } finally {
+    await checkAlert(store);
+  }
 }
 async function buildPlan(
   store: AppStore,
@@ -128,7 +156,6 @@ async function buildPlan(
   let warning: string | null = null;
   if (body.action === "confirm" && (candidate.usage || body.mode === "agent")) {
     const { pinned, removed } = selection(candidate, body);
-    const model = ai.planner();
     const catalog = { ...loadCatalog() };
     catalog.weather = (date) => {
       const rain = Array.from(
@@ -141,42 +168,45 @@ async function buildPlan(
     const allowed = candidate.candidates
       .map((c) => c.id)
       .filter((id) => !removed.includes(id));
-    const run = planTrip({
-      session: { userId: user, groupId: before.group!.id },
-      trip: {
-        groupId: before.group!.id,
-        budgetVnd: before.group!.budget,
-        members: before.members.map((m) => ({
-          userId: m.userId,
-          capVnd: m.capVnd,
-          interests: JSON.parse(m.interests),
-        })),
-        dates: dates(candidate.date, candidate.until),
-        from: candidate.from,
-        to: candidate.to,
-        startingPoint: candidate.origin,
-      },
-      priorUsage: {
-        toolCalls: candidate.usage?.toolCalls ?? 0,
-        elapsedMs: (candidate.usage?.elapsedMs ?? 0) + Date.now() - resumed,
-      },
-      catalog,
-      model,
-      log,
-      selection: { frame: candidate.frame, allowed, pinned },
-    });
+    const run = async () => {
+      await checkBudget(store);
+      return planTrip({
+        session: { userId: user, groupId: before.group!.id },
+        trip: {
+          groupId: before.group!.id,
+          budgetVnd: before.group!.budget,
+          members: before.members.map((m) => ({
+            userId: m.userId,
+            capVnd: m.capVnd,
+            interests: JSON.parse(m.interests),
+          })),
+          dates: dates(candidate.date, candidate.until),
+          from: candidate.from,
+          to: candidate.to,
+          startingPoint: candidate.origin,
+        },
+        priorUsage: {
+          toolCalls: candidate.usage?.toolCalls ?? 0,
+          elapsedMs: (candidate.usage?.elapsedMs ?? 0) + Date.now() - resumed,
+        },
+        catalog,
+        model: ai.planner(),
+        log,
+        selection: { frame: candidate.frame, allowed, pinned },
+      });
+    };
     // With no usable draft, `generated` stays empty and code builds the
     // timetable below, from the confirmed places only.
     const fallBack = (why: string, error: string) => {
       log.add("fallback.used", { level: "warn", phase: "confirm", error });
       warning = `${why} Code built this timetable from your confirmed places instead. It has not been shared: review it, and press Save.`;
     };
-    let result: Awaited<typeof run> | undefined;
+    let result: Awaited<ReturnType<typeof run>> | undefined;
     try {
-      result = await run;
+      result = await run();
     } catch (error) {
       if (!modelFailed(error)) throw error;
-      fallBack("Gemini did not answer.", errorText(error));
+      fallBack(reason(error), errorText(error));
     }
     const places = result?.draft?.stops.map((s) => s.place) ?? [];
     const usable =

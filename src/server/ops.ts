@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { AppStore } from "./plans/store";
+import { alertHistory, checkAlert } from "./alert";
+import { linesSince, summarise } from "./metrics";
 import { readRun, recentRuns } from "./run-log";
 
 /**
@@ -15,10 +17,11 @@ const refuse = (status: number, title: string, detail: string) =>
     { status, headers: { "Content-Type": "application/problem+json" } },
   );
 
-export async function opsRuns(
-  request: Request,
-  store: () => AppStore | Promise<AppStore>,
-): Promise<Response> {
+type Store = () => AppStore | Promise<AppStore>;
+const headers = { "Cache-Control": "no-store" };
+
+/** The refusal, or null when the request carries the token. */
+function closed(request: Request): Response | null {
   const token = process.env.OPS_READ_TOKEN;
   if (!token || token.length < 24)
     return refuse(
@@ -31,8 +34,37 @@ export async function opsRuns(
   )?.[1];
   if (!sent || !timingSafeEqual(digest(sent), digest(token)))
     return refuse(401, "Wrong token", "Enter the read-only log token.");
+  return null;
+}
+
+export async function opsMetrics(
+  request: Request,
+  store: Store,
+): Promise<Response> {
+  const refusal = closed(request);
+  if (refusal) return refusal;
+  const week = new URL(request.url).searchParams.get("hours") === "168";
+  const hours = week ? 168 : 24;
+  const now = new Date();
+  const db = await store();
+  // An alert with no plan after it would stay open; looking also checks it.
+  await checkAlert(db, now);
+  // From the start of the first hour drawn.
+  const first = (Math.floor(now.getTime() / 3_600_000) - hours + 1) * 3_600_000;
+  const lines = await linesSince(db, new Date(first));
+  return Response.json(
+    { metrics: summarise(lines, now, hours), alerts: await alertHistory(db) },
+    { headers },
+  );
+}
+
+export async function opsRuns(
+  request: Request,
+  store: Store,
+): Promise<Response> {
+  const refusal = closed(request);
+  if (refusal) return refusal;
   const id = new URL(request.url).searchParams.get("id");
-  const headers = { "Cache-Control": "no-store" };
   if (id === null)
     return Response.json(
       { runs: await recentRuns(await store()) },

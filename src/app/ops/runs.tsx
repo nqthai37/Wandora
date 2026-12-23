@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import type { RunLine } from "@/server/run-log";
+import Dashboard, { type Health } from "./dashboard";
 import styles from "./runs.module.css";
 
 type Run = { runId: string; startedAt: string; lastAt: string; lines: number };
@@ -81,19 +82,30 @@ export default function Runs() {
   const [token, setToken] = useState("");
   const [runs, setRuns] = useState<Run[]>();
   const [open, setOpen] = useState<{ runId: string; lines: RunLine[] }>();
+  const [health, setHealth] = useState<Health>();
   const [message, setMessage] = useState("");
 
-  async function load(id?: string) {
+  async function read(path: string) {
+    const response = await fetch("/api/ops/" + path, {
+      headers: { Authorization: "Bearer " + token },
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail);
+    return data;
+  }
+  async function load(id?: string, hours = health?.metrics.hours ?? 24) {
     setMessage("");
     try {
-      const response = await fetch(
-        "/api/ops/runs" + (id ? "?id=" + encodeURIComponent(id) : ""),
-        { headers: { Authorization: "Bearer " + token } },
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail);
-      if (id) setOpen(data);
-      else setRuns(data.runs);
+      if (id) {
+        setOpen(await read("runs?id=" + encodeURIComponent(id)));
+        return;
+      }
+      const [numbers, recent] = await Promise.all([
+        read("metrics?hours=" + hours),
+        read("runs"),
+      ]);
+      setHealth(numbers);
+      setRuns(recent.runs);
     } catch (error) {
       setMessage((error as Error).message);
     }
@@ -106,8 +118,7 @@ export default function Runs() {
 
   return (
     <main className={styles.page}>
-      <h1>Runs</h1>
-      <p>Every log line of one plan, from the request to Save. Read only.</p>
+      <h1>Operations</h1>
       {message && <p role="alert">{message}</p>}
       {!runs ? (
         <form className={styles.bar} onSubmit={submit}>
@@ -137,6 +148,14 @@ export default function Runs() {
         </>
       ) : (
         <>
+          {health && (
+            <Dashboard
+              {...health}
+              onHours={(hours) => load(undefined, hours)}
+            />
+          )}
+          <h2>Runs</h2>
+          <p>Every log line of one plan, from the request to Save.</p>
           <form className={styles.bar} onSubmit={submit}>
             <label>
               Run id

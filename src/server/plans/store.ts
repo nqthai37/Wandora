@@ -28,6 +28,13 @@ const TABLES = `
   );
   CREATE INDEX IF NOT EXISTS run_logs_run ON run_logs (run_id, at, n);
   CREATE INDEX IF NOT EXISTS run_logs_at ON run_logs (at);
+  CREATE TABLE IF NOT EXISTS alerts (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT 'agent-plans-slo',
+    fired_at TEXT NOT NULL, resolved_at TEXT,
+    bad INTEGER NOT NULL, total INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS alerts_open
+    ON alerts (name) WHERE resolved_at IS NULL;
 `;
 
 export class PlanStore implements AppStore {

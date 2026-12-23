@@ -44,6 +44,7 @@ function redact(json: string): string {
     "AUTH_SESSION_SECRET",
     "OPS_READ_TOKEN",
     "DATABASE_URL",
+    "ALERT_WEBHOOK_URL",
   ]) {
     const value = process.env[name];
     if (value) json = json.replaceAll(value, "[redacted]");
@@ -74,9 +75,11 @@ export function logLine(event: string, fields: Fields = {}): RunLine {
 export const errorText = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 500);
 
+/** Orders lines of one millisecond, also across two requests of one run. */
+let sequence = 0;
+
 export function createRunLog(store: AppStore, runId: string): RunLog {
   let waiting: RunLine[] = [];
-  let count = 0;
   const log: RunLog = {
     add(event, fields = {}) {
       waiting.push(logLine(event, { ...fields, runId }));
@@ -93,7 +96,7 @@ export function createRunLog(store: AppStore, runId: string): RunLog {
             randomUUID(),
             runId,
             line.time,
-            count++,
+            sequence++,
             JSON.stringify(line),
           ]),
         );

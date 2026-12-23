@@ -19,3 +19,5 @@ services:
         sync: false
       - key: OPS_READ_TOKEN
         sync: false
+      - key: ALERT_WEBHOOK_URL
+        sync: false
