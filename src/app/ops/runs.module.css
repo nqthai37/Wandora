@@ -1,0 +1,77 @@
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.bar label {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+.runs,
+.trace {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.trace {
+  margin-bottom: 24px;
+}
+.trace caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.runs th,
+.runs td,
+.trace th,
+.trace td {
+  border-top: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.trace th {
+  width: 190px;
+  font-weight: 500;
+}
+.trace .ms {
+  width: 84px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.trace .axis {
+  width: 30%;
+}
+.axis span {
+  display: block;
+  min-width: 3px;
+  height: 14px;
+  margin-top: 3px;
+  background: var(--green);
+}
+.trace tr[data-level="warn"] .axis span {
+  background: #b7791f;
+}
+.trace tr[data-level="error"] .axis span {
+  background: #b3261e;
+}
+.page pre {
+  overflow-x: auto;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .trace .axis {
+    display: none;
+  }
+  .trace th {
+    width: 120px;
+  }
+}

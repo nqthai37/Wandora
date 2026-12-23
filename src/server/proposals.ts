@@ -51,6 +51,7 @@ export async function prepareProposal(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
+  id: string = randomUUID(),
 ) {
   const { group, members } = await profile(store, user);
   if (!group) throw new RequestError("Select a group first.");
@@ -67,7 +68,7 @@ export async function prepareProposal(
   )
     throw new RequestError("Choose a starting place and valid hours.");
   const proposal: Proposal = {
-    id: randomUUID(),
+    id,
     origin,
     date,
     until,
@@ -96,11 +97,13 @@ export async function propose(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
+  id?: string,
 ) {
   const { proposal, group, members, days } = await prepareProposal(
     store,
     user,
     body,
+    id,
   );
   const { origin, from, to } = proposal;
   const interests = new Set(

@@ -166,6 +166,9 @@ export default function Planner({
         <>
           <h2>Review your trip</h2>
           <p>Private until you save. Times are local to Ho Chi Minh City.</p>
+          <p>
+            <small>Run id · {result.plan.id}</small>
+          </p>
           {result.warning && <p role="alert">{result.warning}</p>}
           {result.errors.map((error, i) => (
             <p key={i} role="alert">

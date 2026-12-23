@@ -28,7 +28,7 @@ export type Usage = {
   outputTokens: number;
 };
 
-export type GeminiClient = ModelClient & { usage(): Usage };
+export type GeminiClient = ModelClient & { modelId: string; usage(): Usage };
 
 const asObject = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v)
@@ -117,6 +117,7 @@ export function createGeminiClient(options: {
 }): GeminiClient {
   const usage: Usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
   return {
+    modelId: options.model,
     usage: () => ({ ...usage }),
     async next(messages, signal) {
       const response = await options.generate({

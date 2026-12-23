@@ -22,6 +22,12 @@ const TABLES = `
     plan_id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
     PRIMARY KEY (plan_id, version)
   );
+  CREATE TABLE IF NOT EXISTS run_logs (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL, at TEXT NOT NULL,
+    n INTEGER NOT NULL, line TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS run_logs_run ON run_logs (run_id, at, n);
+  CREATE INDEX IF NOT EXISTS run_logs_at ON run_logs (at);
 `;
 
 export class PlanStore implements AppStore {

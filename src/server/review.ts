@@ -1,5 +1,6 @@
 import "server-only";
-import { profile, RequestError } from "./accounts";
+import { randomUUID } from "node:crypto";
+import { profile, RequestError, type Profile } from "./accounts";
 import { proposeWithAgent } from "./candidate-review";
 import { byId } from "./catalog";
 import { geminiFromEnv } from "./agent/gemini-client";
@@ -13,10 +14,12 @@ import {
   groupFields,
   loadProposal,
   propose,
+  type Proposal,
 } from "./proposals";
 import { checkedData, forecast, type Weather } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
+import { createRunLog, type RunLog } from "./run-log";
 import type { AppStore } from "./plans/store";
 import type { Plan } from "./plans/types";
 
@@ -49,15 +52,39 @@ export async function review(
   body: Record<string, unknown>,
   getWeather: () => Promise<Weather> = forecast,
 ) {
-  if (body.action === "propose")
-    return body.mode === "agent"
-      ? proposeWithAgent(store, user, body)
-      : propose(store, user, body);
+  const mode = body.mode === "agent" ? "agent" : "manual";
+  if (body.action === "propose") {
+    const id = randomUUID();
+    const log = createRunLog(store, id);
+    return log.phase("propose", { user, mode }, () =>
+      mode === "agent"
+        ? proposeWithAgent(store, user, body, undefined, log, id)
+        : propose(store, user, body, id),
+    );
+  }
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
   const id = String(body.id);
   const before = await profile(store, user);
+  // Logged from here on: the id is known to be this user's own.
   const candidate = await loadProposal(store, before, id);
+  const log = createRunLog(store, id);
+  return log.phase(
+    body.action,
+    { user, ...(body.action === "confirm" ? { mode } : {}) },
+    () => buildPlan(store, user, body, getWeather, before, candidate, log),
+  );
+}
+async function buildPlan(
+  store: AppStore,
+  user: string,
+  body: Record<string, unknown>,
+  getWeather: () => Promise<Weather>,
+  before: Profile,
+  candidate: Proposal,
+  log: RunLog,
+) {
+  const { id } = candidate;
   const resumed = Date.now();
   const weather = await getWeather();
   let generated: Plan["stops"] | undefined;
@@ -99,6 +126,7 @@ export async function review(
       },
       catalog,
       model: geminiFromEnv(),
+      log,
       selection: {
         frame: candidate.frame,
         allowed: candidate.candidates
@@ -151,6 +179,7 @@ export async function review(
         );
       plan = next;
     }
+    const checking = performance.now();
     const data = checkedData(plan, weather);
     const { errors } = validatePlan(plan, data);
     if (
@@ -182,6 +211,13 @@ export async function review(
         code: "outside-request",
         detail: "Stay within the selected dates and hours.",
       });
+    log.add("validator.final", {
+      level: errors.length ? "warn" : "info",
+      ok: !errors.length,
+      ms: Math.round(performance.now() - checking),
+      violations: errors.map((e) => e.code),
+      stops: plan.stops.length,
+    });
     if (errors.length && body.action === "edit")
       throw new RequestError(
         errors.map((e) => e.code + ": " + e.detail).join(" "),
