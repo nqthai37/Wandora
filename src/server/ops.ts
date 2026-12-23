@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { AppStore } from "./plans/store";
 import { alertHistory, checkAlert } from "./alert";
 import { linesSince, summarise } from "./metrics";
+import { recentReports } from "./reports";
 import { readRun, recentRuns } from "./run-log";
 
 /**
@@ -55,6 +56,16 @@ export async function opsMetrics(
   return Response.json(
     { metrics: summarise(lines, now, hours), alerts: await alertHistory(db) },
     { headers },
+  );
+}
+
+export async function opsReports(
+  request: Request,
+  store: Store,
+): Promise<Response> {
+  return (
+    closed(request) ??
+    Response.json({ reports: await recentReports(await store()) }, { headers })
   );
 }
 

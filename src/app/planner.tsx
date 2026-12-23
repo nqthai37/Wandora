@@ -4,11 +4,13 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Proposal } from "@/server/proposals";
 import type { Plan, Stop, FieldError } from "@/server/plans/types";
+import type { Report } from "@/server/reports";
 import type { CostResult } from "@/server/tools/compute-cost";
 import { api, money } from "./client-api";
 import HolidayNotes from "./holiday-notes";
 import Manual from "./manual";
 import manual from "./manual.module.css";
+import ReportStop from "./report-stop";
 import StopFields from "./stop-fields";
 type Result = {
   plan: Plan;
@@ -38,6 +40,7 @@ export default function Planner({
   const [choices, choose] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result>();
   const [edited, setEdited] = useState<Stop[]>();
+  const [reports, setReports] = useState<Report[]>([]);
   const get = (id: string) => places.find((p) => p.id === id)!;
   const member = (id: string) =>
     account.members.find((m) => m.userId === id)?.handle;
@@ -234,6 +237,15 @@ export default function Planner({
                 >
                   Remove stop
                 </button>
+              )}
+              {!edited && (
+                <ReportStop
+                  planId={result.plan.id}
+                  placeId={s.placeId}
+                  startsAt={s.startsAt}
+                  reports={reports}
+                  onReported={async () => setReports(await api("reports"))}
+                />
               )}
             </div>
           ))}

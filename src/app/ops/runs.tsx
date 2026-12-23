@@ -1,6 +1,8 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import type { Report } from "@/server/reports";
 import type { RunLine } from "@/server/run-log";
+import { REASONS } from "../report-stop";
 import Dashboard, { type Health } from "./dashboard";
 import styles from "./runs.module.css";
 
@@ -27,6 +29,8 @@ function describe(line: RunLine): string {
       return `${line.limit ? "stopped by " + line.limit : "done"} · ${line.toolCalls} tool calls · ${line.repairRounds} repair rounds · ${(Number(line.totalMs) / 1000).toFixed(1)} s`;
     case "plan.save":
       return `status ${line.status}${line.error ? " · " + line.error : ""}`;
+    case "stop.reported":
+      return `${line.reason} · ${line.place} · ${local(String(line.startsAt))}`;
     case "holiday.found":
       return Object.entries(line.holidays as Record<string, string>)
         .map((h) => h.join(" "))
@@ -86,6 +90,7 @@ export default function Runs() {
   const [token, setToken] = useState("");
   const [runs, setRuns] = useState<Run[]>();
   const [open, setOpen] = useState<{ runId: string; lines: RunLine[] }>();
+  const [reports, setReports] = useState<Report[]>([]);
   const [health, setHealth] = useState<Health>();
   const [message, setMessage] = useState("");
 
@@ -104,10 +109,12 @@ export default function Runs() {
         setOpen(await read("runs?id=" + encodeURIComponent(id)));
         return;
       }
-      const [numbers, recent] = await Promise.all([
+      const [numbers, recent, problems] = await Promise.all([
         read("metrics?hours=" + hours),
         read("runs"),
+        read("reports"),
       ]);
+      setReports(problems.reports);
       setHealth(numbers);
       setRuns(recent.runs);
     } catch (error) {
@@ -157,6 +164,39 @@ export default function Runs() {
               {...health}
               onHours={(hours) => load(undefined, hours)}
             />
+          )}
+          <h2>Problem reports</h2>
+          {reports.length ? (
+            <table className={styles.runs}>
+              <thead>
+                <tr>
+                  <th>Reported (GMT+7)</th>
+                  <th>Problem</th>
+                  <th>Place</th>
+                  <th>Stop starts (GMT+7)</th>
+                  <th>Note</th>
+                  <th>Log of the run</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reports.map((r) => (
+                  <tr key={r.id}>
+                    <td>{local(r.createdAt)}</td>
+                    <td>{REASONS[r.reason]}</td>
+                    <td>{r.placeId}</td>
+                    <td>{local(r.startsAt)}</td>
+                    <td>{r.note || "–"}</td>
+                    <td>
+                      <button className="plain" onClick={() => load(r.runId)}>
+                        {r.runId}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>No problem has been reported.</p>
           )}
           <h2>Runs</h2>
           <p>Every log line of one plan, from the request to Save.</p>
