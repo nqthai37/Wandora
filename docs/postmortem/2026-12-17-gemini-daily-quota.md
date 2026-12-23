@@ -65,8 +65,11 @@ We saw that on 23 December, when we counted the fallback lines in every log for 
 - **On the website, yes.** A plan made by code counts against the SLO, and the alert fires when at
   least two agent plans in an hour are bad and fewer than 90% are good (`src/server/alert.ts`). In a
   local rehearsal with a wrong key it fired on the second such plan.
-- **In CI, where this happened, no.** The alert reads the website's logs. A run like #86 would still
-  be green. This is follow-up 4.
+- **In CI, where this happened, no.** The alert reads the website's logs, not CI's. Follow-up 4
+  closes this gap in the eval job itself. We replayed its rule on the logs of 22 eval runs from that
+  day: all ten runs that hit the daily limit would have been red, including the five green ones, and
+  the seven runs in which the model made every plan would have stayed green. #75 and #76 would have been
+  red too: the limit per minute left one of their sets entirely to code.
 
 ## 5. Root cause
 
@@ -112,15 +115,15 @@ gone" there was no signal.
 
 ## 7. Follow-up
 
-| #   | Action                                                                                               | Owner    | Status                                                        |
-| --- | ---------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| 1   | The web planner falls back to code and says so                                                       | 23127078 | Done, `ba08bb0`                                               |
-| 2   | **Detection:** log every model error and fallback, and alert when plans stop coming from the model   | 23127078 | Done, `a5f84f2` and `b4357b0`; not yet fired on the live site |
-| 3   | A daily cap on model spending, after which code plans instead of the model                           | 23127078 | Done, `b4357b0`                                               |
-| 4   | **Detection:** fail the eval job when the model did not answer, so that a run like #86 is red        | 23127078 | Open                                                          |
-| 5   | Open few pull requests and do not push small changes to an open one, until a run costs less          | Both     | In use for PA#5                                               |
-| 6   | Use one Google project for CI and another for the website, so that CI cannot use up the site's quota | 23127116 | Open                                                          |
-| 7   | Write each change of a key or secret in the AI-LOG, with its time                                    | Both     | Open                                                          |
+| #   | Action                                                                                                            | Owner    | Status                                                                              |
+| --- | ----------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
+| 1   | The web planner falls back to code and says so                                                                    | 23127078 | Done, `ba08bb0`                                                                     |
+| 2   | **Detection:** log every model error and fallback, and alert when plans stop coming from the model                | 23127078 | Done, `a5f84f2` and `b4357b0`; not yet fired on the live site                       |
+| 3   | A daily cap on model spending, after which code plans instead of the model                                        | 23127078 | Done, `b4357b0`                                                                     |
+| 4   | **Detection:** fail the eval job when a request meets the daily limit, or when code makes more than half of a set | 23127078 | Done, `scripts/check-model-answered.mjs`, the step "The model answered" in `ci.yml` |
+| 5   | Open few pull requests and do not push small changes to an open one, until a run costs less                       | Both     | In use for PA#5                                                                     |
+| 6   | Use one Google project for CI and another for the website, so that CI cannot use up the site's quota              | 23127116 | Open                                                                                |
+| 7   | Write each change of a key or secret in the AI-LOG, with its time                                                 | Both     | Open                                                                                |
 
 [77]: https://github.com/nqthai37/Wandora/actions/runs/49988387252/job/154085816749
 [78]: https://github.com/nqthai37/Wandora/actions/runs/49988427409/job/154085952430
