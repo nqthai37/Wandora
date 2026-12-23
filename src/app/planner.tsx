@@ -6,6 +6,7 @@ import type { Proposal } from "@/server/proposals";
 import type { Plan, Stop, FieldError } from "@/server/plans/types";
 import type { CostResult } from "@/server/tools/compute-cost";
 import { api, money } from "./client-api";
+import HolidayNotes from "./holiday-notes";
 import Manual from "./manual";
 import manual from "./manual.module.css";
 import StopFields from "./stop-fields";
@@ -143,6 +144,7 @@ export default function Planner({
             Suggestions use group interests and travel time. Pin must-see places
             or remove ones to skip.
           </p>
+          <HolidayNotes from={proposal.date} until={proposal.until} />
           {proposal.notice && <p role="alert">{proposal.notice}</p>}
           {proposal.frame && <p>{proposal.frame}</p>}
           {proposal.candidates.map((c) => (
@@ -203,6 +205,7 @@ export default function Planner({
           <p>
             <small>Run id · {result.plan.id}</small>
           </p>
+          <HolidayNotes from={proposal.date} until={proposal.until} />
           {result.warning && <p role="alert">{result.warning}</p>}
           {result.errors.map((error, i) => (
             <p key={i} role="alert">
@@ -214,6 +217,10 @@ export default function Planner({
               <h3>
                 {s.startsAt.slice(0, 10)} · {get(s.placeId).name}
               </h3>
+              <HolidayNotes
+                from={s.startsAt.slice(0, 10)}
+                placeId={s.placeId}
+              />
               <StopFields
                 stop={s}
                 place={get(s.placeId)}

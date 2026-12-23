@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { openFirst } from "@/shared/holidays";
 import { profile, RequestError, type Profile } from "./accounts";
 import { byId, catalog, minutes, travel } from "./catalog";
 import type { AppStore } from "./plans/store";
@@ -114,15 +115,14 @@ export async function propose(
   const interests = new Set(
     members.flatMap((member) => JSON.parse(member.interests) as string[]),
   );
-  const candidates = catalog
-    .filter((p) =>
-      days.some((day) =>
-        p.hours[new Date(day).getUTCDay()].some(
-          ([a, b]) =>
-            Math.min(b, minutes(to)) - Math.max(a, minutes(from)) >= 30,
-        ),
+  const open = catalog.filter((p) =>
+    days.some((day) =>
+      p.hours[new Date(day).getUTCDay()].some(
+        ([a, b]) => Math.min(b, minutes(to)) - Math.max(a, minutes(from)) >= 30,
       ),
-    )
+    ),
+  );
+  const scored = open
     .map((p) => {
       const match = p.interests.filter((i) => interests.has(i));
       const distance = travel(origin, p.id) ?? 60;
@@ -140,8 +140,8 @@ export async function propose(
         ].join(" · "),
       };
     })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10);
+    .sort((a, b) => b.score - a.score);
+  const candidates = openFirst(scored, days).slice(0, 10);
   if (candidates.length < 8)
     throw new RequestError(
       "Try a wider time window for at least eight places.",

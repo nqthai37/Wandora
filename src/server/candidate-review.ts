@@ -7,6 +7,7 @@ import { AGENT_LIMITS } from "./agent/loop";
 import { persistProposal, prepareProposal, type Proposal } from "./proposals";
 import type { AppStore } from "./plans/store";
 import { parseTripRequest } from "./tools/context";
+import { withHolidays } from "./product-validator";
 import { getProfile } from "./tools/get-profile";
 import { getMenu } from "./tools/get-menu";
 import { searchPlaces } from "./tools/search-places";
@@ -88,7 +89,7 @@ export async function proposeWithAgent(
     interests: JSON.parse(m.interests) as string[],
   }));
   const ctx = {
-    catalog: loadCatalog(),
+    catalog: withHolidays(loadCatalog()),
     request: parseTripRequest({
       id: "trip",
       asOf: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10),

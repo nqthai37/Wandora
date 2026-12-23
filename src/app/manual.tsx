@@ -7,6 +7,8 @@ import type { FieldError, Plan, Stop } from "@/server/plans/types";
 import type { CostResult } from "@/server/tools/compute-cost";
 import { arrangeDay, stamp } from "./arrange";
 import { api, money } from "./client-api";
+import { holidayNotice, openFirst } from "@/shared/holidays";
+import HolidayNotes from "./holiday-notes";
 import StopFields from "./stop-fields";
 import styles from "./manual.module.css";
 
@@ -143,12 +145,13 @@ export default function Manual({
   });
 
   const query = search.trim().toLowerCase();
-  const found = places.filter(
+  const matches = places.filter(
     (p) =>
       (!type || p.type === type) &&
       (p.name + " " + p.address).toLowerCase().includes(query) &&
       days.some((d) => p.hours[weekday(d)].length),
   );
+  const found = openFirst(matches, days);
   const errorsAt = (i: number) =>
     checked?.errors.filter((e) => e.pointer.split("/")[2] === String(i)) ?? [];
   const general = checked?.errors.filter(
@@ -168,6 +171,7 @@ export default function Manual({
           {proposal.from}–{proposal.to}
         </small>
       </p>
+      <HolidayNotes from={proposal.date} until={proposal.until} />
       <div className={styles.board}>
         <section aria-label="Places" className={styles.places}>
           <label>
@@ -191,6 +195,8 @@ export default function Manual({
                   {p.type} · {p.district} · {"₫".repeat(p.price)} ·{" "}
                   {p.indoors ? "indoor" : "outdoor"} ·{" "}
                   {hoursText(p.hours[weekday(days[0])])}
+                  {days.some((d) => holidayNotice(p.id, d)) &&
+                    " · holiday hours not confirmed"}
                 </small>
                 <span>
                   {days.map((d) => (
@@ -244,6 +250,7 @@ export default function Manual({
                       >
                         ⠿ {get(s.placeId).name}
                       </div>
+                      <HolidayNotes from={date} placeId={s.placeId} />
                       <StopFields
                         stop={s}
                         place={get(s.placeId)}

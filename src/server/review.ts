@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { holidaysIn } from "@/shared/holidays";
 import { profile, RequestError, type Profile } from "./accounts";
 import { generateRanking, proposeWithAgent } from "./candidate-review";
 import { byId } from "./catalog";
@@ -17,7 +18,12 @@ import {
   proposeByHand,
   type Proposal,
 } from "./proposals";
-import { checkedData, forecast, type Weather } from "./product-validator";
+import {
+  checkedData,
+  forecast,
+  withHolidays,
+  type Weather,
+} from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
 import { checkAlert } from "./alert";
@@ -143,7 +149,7 @@ export async function review(
   if (body.action === "propose") {
     const id = await runOf(store, user, body.run);
     const log = createRunLog(store, id);
-    const work = log.phase("propose", { user, mode }, async () => {
+    const suggest = async () => {
       if (mode === "manual") return proposeByHand(store, user, body, id);
       if (mode === "timetable") return propose(store, user, body, id);
       const started = Date.now();
@@ -165,6 +171,12 @@ export async function review(
             " These places are scored by code from your group's interests and travel time.",
         });
       }
+    };
+    const work = log.phase("propose", { user, mode }, async () => {
+      const proposal = await suggest();
+      const holidays = holidaysIn(dates(proposal.date, proposal.until));
+      if (Object.keys(holidays).length) log.add("holiday.found", { holidays });
+      return proposal;
     });
     // A plan is counted at its confirm request; here only a failure is new.
     return work.catch(async (error) => {
@@ -213,15 +225,19 @@ async function buildPlan(
   let warning: string | null = null;
   if (body.action === "confirm" && (candidate.usage || body.mode === "agent")) {
     const { pinned, removed } = selection(candidate, body);
-    const catalog = { ...loadCatalog() };
-    catalog.weather = (date) => {
-      const rain = Array.from(
-        { length: 24 },
-        (_, h) =>
-          weather.hours[timestamp(date, String(h).padStart(2, "0") + ":00")],
-      );
-      return rain.every(Number.isFinite) ? { rain, holiday: null } : undefined;
-    };
+    const catalog = withHolidays({
+      ...loadCatalog(),
+      weather(date) {
+        const rain = Array.from(
+          { length: 24 },
+          (_, h) =>
+            weather.hours[timestamp(date, String(h).padStart(2, "0") + ":00")],
+        );
+        return rain.every(Number.isFinite)
+          ? { rain, holiday: null }
+          : undefined;
+      },
+    });
     const allowed = candidate.candidates
       .map((c) => c.id)
       .filter((id) => !removed.includes(id));

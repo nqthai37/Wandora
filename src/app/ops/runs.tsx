@@ -27,6 +27,10 @@ function describe(line: RunLine): string {
       return `${line.limit ? "stopped by " + line.limit : "done"} · ${line.toolCalls} tool calls · ${line.repairRounds} repair rounds · ${(Number(line.totalMs) / 1000).toFixed(1)} s`;
     case "plan.save":
       return `status ${line.status}${line.error ? " · " + line.error : ""}`;
+    case "holiday.found":
+      return Object.entries(line.holidays as Record<string, string>)
+        .map((h) => h.join(" "))
+        .join(", ");
     default:
       return [line.mode, line.error].filter(Boolean).join(" · ");
   }

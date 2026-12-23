@@ -1,5 +1,7 @@
 import "server-only";
+import { holidayOn } from "@/shared/holidays";
 import { byId, travel } from "./catalog";
+import type { Catalog } from "./data/catalog";
 import type { DraftCheck } from "./agent/loop";
 import type { CheckedData, Plan } from "./plans/types";
 import { validPlan, validatePlan } from "./plans/validate";
@@ -31,6 +33,15 @@ export function checkedData(plan: Plan, weather: Weather): CheckedData {
   }
   return data;
 }
+/** The web planner's data: public holidays too, which weather.json lacks. */
+export const withHolidays = (catalog: Catalog): Catalog => ({
+  ...catalog,
+  weather(date) {
+    const day = catalog.weather(date);
+    const holiday = holidayOn(date);
+    return holiday ? { rain: day?.rain ?? [], holiday } : day;
+  },
+});
 export function checkDraft(base: Plan, weather: Weather): DraftCheck {
   return async (draft, session) => {
     if (
