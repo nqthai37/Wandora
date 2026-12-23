@@ -4,6 +4,7 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Plan } from "@/server/plans/types";
 import Planner from "./planner";
+import SavedTrips from "./saved-trips";
 import Image from "next/image";
 
 import { api, money } from "./client-api";
@@ -456,23 +457,7 @@ export default function Workspace({ places }: { places: Place[] }) {
         ) : tab === "Saved" ? (
           <section className="panel">
             <h2>{group.name} · Saved trips</h2>
-            {!plans.some((p) => p.state === "saved") && (
-              <p>No shared trips yet.</p>
-            )}
-            {plans
-              .filter((p) => p.state === "saved")
-              .map((p) => (
-                <section key={p.id}>
-                  <h3>{p.startsAt.slice(0, 10)}</h3>
-                  {p.stops.map((s, i) => (
-                    <p key={i}>
-                      {s.startsAt.slice(0, 16).replace("T", " ")} –{" "}
-                      {s.endsAt.slice(11, 16)} ·{" "}
-                      {places.find((v) => v.id === s.placeId)?.name}
-                    </p>
-                  ))}
-                </section>
-              ))}
+            <SavedTrips plans={plans} places={places} />
           </section>
         ) : (
           <Planner

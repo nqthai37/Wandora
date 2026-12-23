@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { openFirst } from "../shared/holidays";
 import { profile, RequestError, type Profile } from "./accounts";
 import { byId, catalog, minutes, travel } from "./catalog";
 import type { AppStore } from "./plans/store";
@@ -13,6 +14,8 @@ export type Proposal = {
   from: string;
   to: string;
   origin: string;
+  /** Planned by hand: any place of the catalog, no candidates. */
+  manual?: boolean;
   candidates: { id: string; score: number; reason: string }[];
   frame?: string;
   memberScores?: Record<
@@ -20,6 +23,8 @@ export type Proposal = {
     { userId: string; score: number; reason: string }[]
   >;
   usage?: { elapsedMs: number; toolCalls: number };
+  /** Shown in red: why code, not the model, chose these places. */
+  notice?: string;
   pinned?: string[];
   removed?: string[];
 };
@@ -51,6 +56,7 @@ export async function prepareProposal(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
+  id: string = randomUUID(),
 ) {
   const { group, members } = await profile(store, user);
   if (!group) throw new RequestError("Select a group first.");
@@ -67,7 +73,7 @@ export async function prepareProposal(
   )
     throw new RequestError("Choose a starting place and valid hours.");
   const proposal: Proposal = {
-    id: randomUUID(),
+    id,
     origin,
     date,
     until,
@@ -96,25 +102,27 @@ export async function propose(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
+  id?: string,
+  extra: Pick<Proposal, "usage" | "notice"> = {},
 ) {
   const { proposal, group, members, days } = await prepareProposal(
     store,
     user,
     body,
+    id,
   );
   const { origin, from, to } = proposal;
   const interests = new Set(
     members.flatMap((member) => JSON.parse(member.interests) as string[]),
   );
-  const candidates = catalog
-    .filter((p) =>
-      days.some((day) =>
-        p.hours[new Date(day).getUTCDay()].some(
-          ([a, b]) =>
-            Math.min(b, minutes(to)) - Math.max(a, minutes(from)) >= 30,
-        ),
+  const open = catalog.filter((p) =>
+    days.some((day) =>
+      p.hours[new Date(day).getUTCDay()].some(
+        ([a, b]) => Math.min(b, minutes(to)) - Math.max(a, minutes(from)) >= 30,
       ),
-    )
+    ),
+  );
+  const scored = open
     .map((p) => {
       const match = p.interests.filter((i) => interests.has(i));
       const distance = travel(origin, p.id) ?? 60;
@@ -132,13 +140,25 @@ export async function propose(
         ].join(" · "),
       };
     })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10);
+    .sort((a, b) => b.score - a.score);
+  const candidates = openFirst(scored, days).slice(0, 10);
   if (candidates.length < 8)
     throw new RequestError(
       "Try a wider time window for at least eight places.",
     );
   proposal.candidates = candidates;
+  Object.assign(proposal, extra);
+  return persistProposal(store, user, group.id, proposal);
+}
+/** Manual mode: the trip's dates, hours and start. The user picks the places. */
+export async function proposeByHand(
+  store: AppStore,
+  user: string,
+  body: Record<string, unknown>,
+  id?: string,
+) {
+  const { proposal, group } = await prepareProposal(store, user, body, id);
+  proposal.manual = true;
   return persistProposal(store, user, group.id, proposal);
 }
 export async function loadProposal(

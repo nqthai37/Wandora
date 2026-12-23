@@ -30,7 +30,7 @@ export async function getWeather(args: unknown, ctx: ToolContext) {
 
   const inForecast = inForecastWindow(ctx.request.asOf, date);
   const day = ctx.catalog.weather(date);
-  if (inForecast && !day)
+  if (inForecast && !day?.rain.length)
     throw new Error(`weather.json has no forecast for ${date}`);
   const rain = inForecast && day ? day.rain : null;
   const base = {

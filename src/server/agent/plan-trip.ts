@@ -9,10 +9,13 @@ import { validatePlan, type Rule } from "../tools/validate-plan";
 import {
   runAgent,
   type AgentResult,
+  type DraftCheck,
   type ModelClient,
   type Session,
 } from "./loop";
+import type { Usage } from "./gemini-client";
 import { requestPrompt } from "./prompt";
+import { loggedModelCall, ruleNames, type RunLog } from "../run-log";
 import { draftCheckFor, stopsOf } from "./run-requests";
 
 /**
@@ -58,11 +61,46 @@ export type TripDraft = {
 const todayInHcmc = () =>
   new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
+export type Model = ModelClient & { modelId?: string; usage?(): Usage };
+
+/** The model, with each call and each repair round as a step in the log. */
+function loggedModel(model: Model, log: RunLog | undefined): ModelClient {
+  let sent = 0;
+  let round = 0;
+  return {
+    next(messages, signal) {
+      for (const m of messages.slice(sent))
+        if (m.role === "repair")
+          log?.add("repair.round", {
+            level: "warn",
+            round: ++round,
+            violations: ruleNames(m.violations),
+          });
+      sent = messages.length;
+      const before = model.usage?.();
+      return loggedModelCall(
+        log,
+        () => model.next(messages, signal),
+        () => {
+          const after = model.usage?.();
+          return {
+            model: model.modelId ?? "unknown",
+            inputTokens: (after?.inputTokens ?? 0) - (before?.inputTokens ?? 0),
+            outputTokens:
+              (after?.outputTokens ?? 0) - (before?.outputTokens ?? 0),
+          };
+        },
+      );
+    },
+  };
+}
+
 export async function planTrip(input: {
   session: Session;
   trip: GroupTrip;
   catalog: Catalog;
-  model: ModelClient;
+  model: Model;
+  log?: RunLog;
   priorUsage?: { elapsedMs: number; toolCalls: number };
   selection?: { allowed: string[]; pinned: string[]; frame?: string };
 }): Promise<TripDraft> {
@@ -108,33 +146,67 @@ export async function planTrip(input: {
   });
   const ctx: ToolContext = { request, catalog: input.catalog };
 
+  const { log } = input;
+  const checkDraft: DraftCheck = async (draft, session) => {
+    const checked = await draftCheckFor(ctx)(draft, session);
+    if (!input.selection) return checked;
+    const places = stopsOf(draft).map((s) => s.place);
+    if (
+      places.every((id) => input.selection!.allowed.includes(id)) &&
+      input.selection.pinned.every((id) => places.includes(id))
+    )
+      return checked;
+    return {
+      ok: false,
+      violations: [
+        ...checked.violations,
+        {
+          rule: "candidates",
+          detail: "Only use confirmed places and include every pinned place.",
+        },
+      ],
+    };
+  };
+
   const result = await runAgent({
-    model: input.model,
+    model: loggedModel(input.model, log),
     priorUsage: input.priorUsage,
     runTool: createToolRunner({
       tools: createToolHandlers(ctx),
-      log: () => {},
+      log: (e) =>
+        log?.add("tool.call", {
+          level: e.ok ? "info" : "warn",
+          seq: (input.priorUsage?.toolCalls ?? 0) + e.seq,
+          tool: e.tool,
+          ok: e.ok,
+          structureOk:
+            e.error?.code !== "bad-arguments" &&
+            e.error?.code !== "unknown-tool",
+          ms: e.ms,
+          args: JSON.stringify(e.args)?.slice(0, 1000),
+          ...(e.error ? { error: e.error.message } : {}),
+        }),
     }),
     checkDraft: async (draft, session) => {
-      const checked = await draftCheckFor(ctx)(draft, session);
-      if (input.selection) {
-        const places = stopsOf(draft).map((s) => s.place);
-        if (
-          places.some((id) => !input.selection!.allowed.includes(id)) ||
-          input.selection.pinned.some((id) => !places.includes(id))
-        )
-          return {
-            ok: false,
-            violations: [
-              ...checked.violations,
-              {
-                rule: "candidates",
-                detail:
-                  "Only use confirmed places and include every pinned place.",
-              },
-            ],
-          };
+      const started = performance.now();
+      let checked;
+      try {
+        checked = await checkDraft(draft, session);
+      } catch (error) {
+        log?.add("validator.check", {
+          level: "warn",
+          ok: false,
+          ms: Math.round(performance.now() - started),
+          violations: ["schema"],
+        });
+        throw error;
       }
+      log?.add("validator.check", {
+        level: checked.ok ? "info" : "warn",
+        ok: checked.ok,
+        ms: Math.round(performance.now() - started),
+        violations: ruleNames(checked.violations),
+      });
       return checked;
     },
     session,
@@ -144,6 +216,15 @@ export async function planTrip(input: {
         ? "\nUse only these allowed place IDs and include all pins: " +
           JSON.stringify(input.selection)
         : ""),
+  });
+
+  log?.add("agent.finished", {
+    level: result.limit ? "warn" : "info",
+    status: result.status,
+    limit: result.limit,
+    toolCalls: result.toolCalls,
+    repairRounds: result.repairRounds,
+    totalMs: result.elapsedMs,
   });
 
   const stops = result.draft === null ? [] : stopsOf(result.draft);

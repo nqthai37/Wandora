@@ -1,5 +1,6 @@
 import "server-only";
 
+import { openFirst, openOnHoliday } from "../../shared/holidays";
 import { WEEKDAYS, type Period, type Place } from "../data/catalog";
 import { intBetween, oneOf, strictArgs, text, type Check } from "./args";
 import type { ToolContext } from "./context";
@@ -13,7 +14,8 @@ import { isDate, minutesOf } from "./stops";
  * with a time too, open at that minute in one of its periods (a midday break
  * counts, and a period past midnight belongs to the next morning). A time with
  * no date uses the first requested date. Places matching most of the trip's
- * interests come first, each with its menu, so the agent needs few calls.
+ * interests come first, each with its menu, so the agent needs few calls. On a
+ * public holiday, places known to open that day come before the others.
  */
 export const MAX_RESULTS = 30;
 
@@ -88,14 +90,26 @@ export async function searchPlaces(args: unknown, ctx: ToolContext) {
   );
   matches.sort((x, y) => score(y) - score(x)); // stable: ties keep id order
 
+  const holidays = (date ? [date] : ctx.request.dates).filter(
+    (d) => ctx.catalog.weather(d)?.holiday,
+  );
+  const listed = openFirst(matches, holidays);
+
   return {
     count: matches.length,
+    ...(holidays.length
+      ? {
+          holiday: ctx.catalog.weather(holidays[0])!.holiday,
+          holidayNote:
+            "Public holiday: prefer places with openOnHoliday true. Holiday hours of the others are not confirmed.",
+        }
+      : {}),
     ...(matches.length > MAX_RESULTS
       ? {
           note: `Showing ${MAX_RESULTS} of ${matches.length}. Narrow the search.`,
         }
       : {}),
-    places: matches.slice(0, MAX_RESULTS).map((p) => ({
+    places: listed.slice(0, MAX_RESULTS).map((p) => ({
       id: p.id,
       name: p.nameEn ?? p.name,
       type: p.type,
@@ -104,6 +118,9 @@ export async function searchPlaces(args: unknown, ctx: ToolContext) {
       priceLevel: p.priceLevel,
       durationMin: p.durationMin,
       interests: p.interests,
+      ...(holidays.length
+        ? { openOnHoliday: holidays.every((d) => openOnHoliday(p.id, d)) }
+        : {}),
       ...(day
         ? { openOnDate: p.hours[day].map(([o, c]) => [hhmm(o), hhmm(c)]) }
         : {}),
