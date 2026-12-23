@@ -109,6 +109,10 @@ jobs:
       - name: Eval on our injected requests
         if: ${{ !cancelled() }}
         run: node travel-eval/eval.mjs --data .eval-data/injected --requests evals/own/injected/requests.jsonl --plans out/injected/plans.jsonl --tools out/injected/tool-log.jsonl --json out/injected/eval-summary.json
+      # A plan made by code is valid too, so eval.mjs passes when the model is down.
+      - name: The model answered
+        if: ${{ !cancelled() }}
+        run: node scripts/check-model-answered.mjs out/dev/runs.jsonl out/own/runs.jsonl out/rain/runs.jsonl out/injected/runs.jsonl
       - name: Keep the run
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

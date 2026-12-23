@@ -22,6 +22,25 @@ const TABLES = `
     plan_id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
     PRIMARY KEY (plan_id, version)
   );
+  CREATE TABLE IF NOT EXISTS run_logs (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL, at TEXT NOT NULL,
+    n INTEGER NOT NULL, line TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS run_logs_run ON run_logs (run_id, at, n);
+  CREATE INDEX IF NOT EXISTS run_logs_at ON run_logs (at);
+  CREATE TABLE IF NOT EXISTS alerts (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT 'agent-plans-slo',
+    fired_at TEXT NOT NULL, resolved_at TEXT,
+    bad INTEGER NOT NULL, total INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS alerts_open
+    ON alerts (name) WHERE resolved_at IS NULL;
+  CREATE TABLE IF NOT EXISTS reports (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL, place_id TEXT NOT NULL,
+    starts_at TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL,
+    reporter TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE (run_id, place_id, starts_at, reason, reporter)
+  );
 `;
 
 export class PlanStore implements AppStore {

@@ -6,6 +6,7 @@ import { createSaveHandler, type SaveDependencies } from "./save";
 import { PlanStore, SupabasePlanStore, type AppStore } from "./store";
 import { profile } from "../accounts";
 import { groupFields } from "../proposals";
+import { loggedSave } from "../run-log";
 
 let store: Promise<AppStore> | undefined;
 
@@ -40,7 +41,7 @@ export const currentGroupOf: NonNullable<
   return account.group?.id === plan.groupId ? groupFields(account) : null;
 };
 
-export const savePlan = createSaveHandler({
+const save = createSaveHandler({
   currentGroup: currentGroupOf,
   store: getStore,
   authenticate: (request) =>
@@ -51,3 +52,5 @@ export const savePlan = createSaveHandler({
     ),
   now: () => new Date(),
 });
+
+export const savePlan = loggedSave(save, getStore);

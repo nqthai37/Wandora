@@ -7,11 +7,17 @@ import { AGENT_LIMITS } from "./agent/loop";
 import { persistProposal, prepareProposal, type Proposal } from "./proposals";
 import type { AppStore } from "./plans/store";
 import { parseTripRequest } from "./tools/context";
+import { withHolidays } from "./product-validator";
 import { getProfile } from "./tools/get-profile";
 import { getMenu } from "./tools/get-menu";
 import { searchPlaces } from "./tools/search-places";
+import { loggedModelCall, type ModelUsage, type RunLog } from "./run-log";
 
-export async function generateRanking(prompt: string, signal: AbortSignal) {
+export async function generateRanking(
+  prompt: string,
+  signal: AbortSignal,
+  onUsage?: (usage: ModelUsage) => void,
+) {
   const apiKey = process.env.GEMINI_API_KEY,
     model = process.env.GEMINI_MODEL;
   if (!apiKey || !model)
@@ -24,6 +30,13 @@ export async function generateRanking(prompt: string, signal: AbortSignal) {
     contents: prompt,
     config: { responseMimeType: "application/json", abortSignal: signal },
   });
+  const used = response.usageMetadata;
+  onUsage?.({
+    model,
+    inputTokens: used?.promptTokenCount ?? 0,
+    outputTokens:
+      (used?.candidatesTokenCount ?? 0) + (used?.thoughtsTokenCount ?? 0),
+  });
   try {
     return JSON.parse(response.text ?? "") as unknown;
   } catch {
@@ -35,21 +48,48 @@ export async function proposeWithAgent(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
-  generate = generateRanking,
+  generate: (
+    ...args: Parameters<typeof generateRanking>
+  ) => Promise<unknown> = generateRanking,
+  log?: RunLog,
+  id?: string,
 ) {
   const start = Date.now();
   const { proposal, group, members, days } = await prepareProposal(
     store,
     user,
     body,
+    id,
   );
+  // Code calls these three tools itself; they count towards the 12.
+  let seq = 0;
+  const tool = async <T>(name: string, args: object, run: () => Promise<T>) => {
+    const started = performance.now();
+    let ok = false;
+    try {
+      const result = await run();
+      ok = true;
+      return result;
+    } finally {
+      log?.add("tool.call", {
+        level: ok ? "info" : "warn",
+        seq: ++seq,
+        tool: name,
+        ok,
+        structureOk: true,
+        ms: Math.round(performance.now() - started),
+        args: JSON.stringify(args),
+        by: "code",
+      });
+    }
+  };
   const people = members.map((m, i) => ({
     id: "m" + (i + 1),
     cap: m.capVnd,
     interests: JSON.parse(m.interests) as string[],
   }));
   const ctx = {
-    catalog: loadCatalog(),
+    catalog: withHolidays(loadCatalog()),
     request: parseTripRequest({
       id: "trip",
       asOf: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10),
@@ -60,11 +100,9 @@ export async function proposeWithAgent(
       interests: Object.fromEntries(people.map((m) => [m.id, m.interests])),
     }),
   };
-  const profile = await getProfile(
-    { member: people[members.findIndex((m) => m.userId === user)].id },
-    ctx,
-  );
-  const search = await searchPlaces({}, ctx);
+  const me = { member: people[members.findIndex((m) => m.userId === user)].id };
+  const profile = await tool("get_profile", me, () => getProfile(me, ctx));
+  const search = await tool("search_places", {}, () => searchPlaces({}, ctx));
   const places = search.places
     .filter((p) =>
       days.some((d) =>
@@ -83,7 +121,8 @@ export async function proposeWithAgent(
     throw new RequestError(
       "Try a wider time window for at least eight places.",
     );
-  const menu = await getMenu({ place: places[0].id }, ctx);
+  const first = { place: places[0].id };
+  const menu = await tool("get_menu", first, () => getMenu(first, ctx));
   const prompt = JSON.stringify({
     task: "For each listed place return each member's interest fit from 0 to 10 and one sentence based only on the supplied facts. Propose a short day frame by time of day within the requested hours. Return JSON {frame:string,places:[{id:string,ratings:[{member:string,score:number,reason:string}]}]}. Use every place and member exactly once per applicable list.",
     people,
@@ -99,7 +138,7 @@ export async function proposeWithAgent(
   const expired = () =>
     new RequestError(
       "The 90-second planning limit was reached before candidate review.",
-      422,
+      504,
     );
   const remaining = AGENT_LIMITS.timeoutMs - (Date.now() - start);
   if (remaining <= 0) throw expired();
@@ -111,8 +150,17 @@ export async function proposeWithAgent(
     }, remaining);
   });
   let data: unknown;
+  let used: ModelUsage | undefined;
   try {
-    data = await Promise.race([generate(prompt, controller.signal), timeout]);
+    data = await loggedModelCall(
+      log,
+      () =>
+        Promise.race([
+          generate(prompt, controller.signal, (usage) => (used = usage)),
+          timeout,
+        ]),
+      () => used,
+    );
   } finally {
     clearTimeout(timer);
   }

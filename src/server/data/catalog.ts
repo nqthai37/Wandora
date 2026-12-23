@@ -49,7 +49,11 @@ export type MenuItem = {
   price: number;
 };
 
-export type WeatherDay = { holiday: string | null; rain: number[] };
+export type WeatherDay = {
+  holiday: string | null;
+  /** 24 hourly values, or empty when only the holiday is known. */
+  rain: number[];
+};
 
 export type Catalog = {
   places: Map<string, Place>;

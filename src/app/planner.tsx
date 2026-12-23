@@ -4,8 +4,14 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Proposal } from "@/server/proposals";
 import type { Plan, Stop, FieldError } from "@/server/plans/types";
+import type { Report } from "@/server/reports";
 import type { CostResult } from "@/server/tools/compute-cost";
 import { api, money } from "./client-api";
+import HolidayNotes from "./holiday-notes";
+import Manual from "./manual";
+import manual from "./manual.module.css";
+import ReportStop from "./report-stop";
+import StopFields from "./stop-fields";
 type Result = {
   plan: Plan;
   cost: CostResult;
@@ -27,11 +33,14 @@ export default function Planner({
   busy: boolean;
   saved: () => void;
 }) {
-  const [mode, setMode] = useState("agent");
+  // Opening a request starts its log, so its time to Save can be read there.
+  const [request, setRequest] = useState<{ id: string; mode: string }>();
+  const mode = request?.mode;
   const [proposal, setProposal] = useState<Proposal>();
   const [choices, choose] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result>();
   const [edited, setEdited] = useState<Stop[]>();
+  const [reports, setReports] = useState<Report[]>([]);
   const get = (id: string) => places.find((p) => p.id === id)!;
   const member = (id: string) =>
     account.members.find((m) => m.userId === id)?.handle;
@@ -41,12 +50,44 @@ export default function Planner({
   function change(i: number, update: Partial<Stop>) {
     setEdited(stops.map((s, index) => (index === i ? { ...s, ...update } : s)));
   }
+  const open = (mode: string) =>
+    run(async () => {
+      const { id } = await api("planner", "POST", { action: "open", mode });
+      setRequest({ id, mode });
+    });
   return (
-    <section className="panel">
+    <section className={"panel" + (proposal?.manual ? " " + manual.wide : "")}>
       <small>
         {account.group?.name} · {money(account.group!.budget)}
       </small>
-      {!proposal ? (
+      {!request ? (
+        <>
+          <h2>Plan a trip</h2>
+          <p>
+            Gemini suggests places and builds the schedule for you to review, or
+            you choose everything yourself. The same rules check both.
+          </p>
+          <button disabled={busy} onClick={() => open("agent")}>
+            Plan with Gemini
+          </button>
+          <button
+            className="outline"
+            disabled={busy}
+            onClick={() => open("manual")}
+          >
+            Plan it myself
+          </button>
+        </>
+      ) : proposal?.manual ? (
+        <Manual
+          account={account}
+          places={places}
+          proposal={proposal}
+          run={run}
+          busy={busy}
+          saved={saved}
+        />
+      ) : !proposal ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -56,13 +97,14 @@ export default function Planner({
                 await api("planner", "POST", {
                   action: "propose",
                   mode,
+                  run: request.id,
                   ...input,
                 }),
               ),
             );
           }}
         >
-          <h2>Plan a trip</h2>
+          <h2>{mode === "manual" ? "Plan it myself" : "Plan with Gemini"}</h2>
           <div className="row">
             <label>
               First day
@@ -93,14 +135,9 @@ export default function Planner({
               ))}
             </select>
           </label>
-          <label>
-            Schedule builder
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="agent">Gemini</option>
-              <option value="manual">Automatic timetable without AI</option>
-            </select>
-          </label>
-          <button disabled={busy}>Find places</button>
+          <button disabled={busy}>
+            {mode === "manual" ? "Choose places" : "Find places"}
+          </button>
         </form>
       ) : !result ? (
         <>
@@ -110,6 +147,8 @@ export default function Planner({
             Suggestions use group interests and travel time. Pin must-see places
             or remove ones to skip.
           </p>
+          <HolidayNotes from={proposal.date} until={proposal.until} />
+          {proposal.notice && <p role="alert">{proposal.notice}</p>}
           {proposal.frame && <p>{proposal.frame}</p>}
           {proposal.candidates.map((c) => (
             <div key={c.id} className="row stop">
@@ -166,6 +205,10 @@ export default function Planner({
         <>
           <h2>Review your trip</h2>
           <p>Private until you save. Times are local to Ho Chi Minh City.</p>
+          <p>
+            <small>Run id · {result.plan.id}</small>
+          </p>
+          <HolidayNotes from={proposal.date} until={proposal.until} />
           {result.warning && <p role="alert">{result.warning}</p>}
           {result.errors.map((error, i) => (
             <p key={i} role="alert">
@@ -177,64 +220,16 @@ export default function Planner({
               <h3>
                 {s.startsAt.slice(0, 10)} · {get(s.placeId).name}
               </h3>
-              <div className="row">
-                {(["startsAt", "endsAt"] as const).map((key) => (
-                  <label key={key}>
-                    {key === "startsAt" ? "Arrival" : "Departure"}
-                    <input
-                      type="time"
-                      value={s[key].slice(11, 16)}
-                      onChange={(e) =>
-                        change(i, {
-                          [key]:
-                            s[key].slice(0, 11) + e.target.value + ":00+07:00",
-                        })
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              {s.selections.map((line, j) => (
-                <div className="row" key={j}>
-                  <label>
-                    {member(line.userId)}
-                    <select
-                      value={line.itemId}
-                      onChange={(e) =>
-                        change(i, {
-                          selections: s.selections.map((l, k) =>
-                            j === k ? { ...l, itemId: e.target.value } : l,
-                          ),
-                        })
-                      }
-                    >
-                      {get(s.placeId).menu.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} · {money(m.priceVnd)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Qty
-                    <input
-                      type="number"
-                      min="1"
-                      max="20"
-                      value={line.quantity}
-                      onChange={(e) =>
-                        change(i, {
-                          selections: s.selections.map((l, k) =>
-                            j === k
-                              ? { ...l, quantity: Number(e.target.value) }
-                              : l,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                </div>
-              ))}
+              <HolidayNotes
+                from={s.startsAt.slice(0, 10)}
+                placeId={s.placeId}
+              />
+              <StopFields
+                stop={s}
+                place={get(s.placeId)}
+                member={member}
+                change={(update) => change(i, update)}
+              />
               {choices[s.placeId] !== "Pin" && stops.length > 1 && (
                 <button
                   className="plain"
@@ -242,6 +237,15 @@ export default function Planner({
                 >
                   Remove stop
                 </button>
+              )}
+              {!edited && (
+                <ReportStop
+                  planId={result.plan.id}
+                  placeId={s.placeId}
+                  startsAt={s.startsAt}
+                  reports={reports}
+                  onReported={async () => setReports(await api("reports"))}
+                />
               )}
             </div>
           ))}
@@ -292,12 +296,13 @@ export default function Planner({
           )}
         </>
       )}
-      {proposal && (
+      {request && (
         <button
           className="plain"
           onClick={() => {
             setResult(undefined);
             setProposal(undefined);
+            setRequest(undefined);
             setEdited(undefined);
             choose({});
           }}
