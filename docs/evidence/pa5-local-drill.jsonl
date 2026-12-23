@@ -1,0 +1,7 @@
+{"fixture":true,"event":"phase.started","time":"2026-12-23T15:07:54.509Z","runId":"42cb2328-31bf-4fe6-ab08-50a61e96c3b1","phase":"confirm","mode":"agent"}
+{"fixture":true,"event":"phase.finished","time":"2026-12-23T15:09:14.509Z","runId":"42cb2328-31bf-4fe6-ab08-50a61e96c3b1","phase":"confirm","mode":"agent","ms":80000}
+{"fixture":true,"event":"phase.started","time":"2026-12-23T15:17:54.509Z","runId":"cfbecd95-18da-41a5-afe0-20e27bf1cad6","phase":"confirm","mode":"agent"}
+{"fixture":true,"event":"phase.finished","time":"2026-12-23T15:19:14.509Z","runId":"cfbecd95-18da-41a5-afe0-20e27bf1cad6","phase":"confirm","mode":"agent","ms":80000}
+{"time":"2026-12-23T15:37:54.512Z","level":"error","service":"wandora","version":"dev","bad":2,"total":2,"event":"alert.fired"}
+{"time":"2026-12-23T15:37:54.512Z","level":"info","service":"wandora","version":"dev","event":"alert.resolved"}
+{"drill":"local","simulatedClock":true,"history":[{"firedAt":"2026-12-23T15:37:54.509Z","resolvedAt":"2026-12-23T16:38:54.509Z","bad":2,"total":2}]}

@@ -205,7 +205,8 @@ export function loadCatalog(dir = join(process.cwd(), "data")): Catalog {
   const key = resolve(dir);
   const cached = cache.get(key);
   if (cached) return cached;
-  const read = (file: string) => JSON.parse(readFileSync(join(key, file), "utf8"));
+  // CLI fixtures may live anywhere. Web routes only need the packaged data folder.
+  const read = (file: string) => JSON.parse(readFileSync(/* turbopackIgnore: true */ join(key, file), "utf8"));
   const catalog = buildCatalog({
     places: read("places.json"),
     menu: read("menu_items.json"),

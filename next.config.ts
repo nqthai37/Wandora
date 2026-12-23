@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  outputFileTracingExcludes: {
+    "/*": ["./ACCESS.md", "./.env*", "./.data/**/*", "./.git/**/*"],
+  },
+  outputFileTracingIncludes: { "/api/planner": ["./data/*.json"] },
   cacheComponents: true,
   partialPrefetching: true,
 };
