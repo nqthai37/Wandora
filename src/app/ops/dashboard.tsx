@@ -138,6 +138,35 @@ export default function Dashboard({
         />
       </dl>
       <PlansPerHour perHour={m.perHour} />
+      <h2>From opening a request to Save</h2>
+      {m.requests.length ? (
+        <table className={styles.runs}>
+          <thead>
+            <tr>
+              <th>Opened (GMT+7)</th>
+              <th>Mode</th>
+              <th>Time to Save</th>
+              <th>Violations blocked</th>
+              <th>Edits to the agent&apos;s schedule</th>
+              <th>Run id</th>
+            </tr>
+          </thead>
+          <tbody>
+            {m.requests.map((r) => (
+              <tr key={r.runId}>
+                <td>{local(r.openedAt)}</td>
+                <td>{r.mode}</td>
+                <td>{r.seconds.toFixed(1)} s</td>
+                <td>{r.blocked}</td>
+                <td>{r.mode === "agent" ? r.edits : "–"}</td>
+                <td>{r.runId}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>No request was saved in this time range.</p>
+      )}
       <h2>Alert history</h2>
       <p>
         Fires when, in the last hour, two or more agent plans missed the SLO and

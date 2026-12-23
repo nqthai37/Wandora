@@ -14,6 +14,7 @@ import {
   groupFields,
   loadProposal,
   propose,
+  proposeByHand,
   type Proposal,
 } from "./proposals";
 import { checkedData, forecast, type Weather } from "./product-validator";
@@ -21,9 +22,9 @@ import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
 import { checkAlert } from "./alert";
 import { SPEND_CAP_USD, spentLastDay } from "./metrics";
-import { createRunLog, errorText, type RunLog } from "./run-log";
+import { createRunLog, errorText, readRun, type RunLog } from "./run-log";
 import type { AppStore } from "./plans/store";
-import type { Plan } from "./plans/types";
+import type { Plan, Stop } from "./plans/types";
 
 export async function readPlans(
   store: AppStore,
@@ -78,6 +79,50 @@ const reason = (error: unknown) =>
 const modelFailed = (error: unknown) =>
   !(error instanceof RequestError) || [502, 504].includes(error.status);
 
+/**
+ * The run a request was opened with, so its log starts when the user opened
+ * it. Only that user can use it, once. Without one, a new run starts here.
+ */
+async function runOf(store: AppStore, user: string, run: unknown) {
+  if (run === undefined) return randomUUID();
+  const [first] = await readRun(store, String(run));
+  if (
+    first?.event !== "request.opened" ||
+    first.user !== user ||
+    (await store.get("SELECT id FROM proposals WHERE id=?", String(run)))
+  )
+    throw new RequestError("Start the request again.", 409);
+  return String(run);
+}
+
+/** What the user changed: stops added or removed, times and item lines. */
+export function countEdits(before: Stop[], after: Stop[]): number {
+  const left = [...before];
+  let edits = 0;
+  for (const stop of after) {
+    const i = left.findIndex((s) => s.placeId === stop.placeId);
+    if (i < 0) {
+      edits++;
+      continue;
+    }
+    const [was] = left.splice(i, 1);
+    if (was.startsAt !== stop.startsAt) edits++;
+    if (was.endsAt !== stop.endsAt) edits++;
+    const lines = Math.max(was.selections.length, stop.selections.length);
+    for (let j = 0; j < lines; j++) {
+      const a = was.selections[j];
+      const b = stop.selections[j];
+      if (
+        a?.userId !== b?.userId ||
+        a?.itemId !== b?.itemId ||
+        a?.quantity !== b?.quantity
+      )
+        edits++;
+    }
+  }
+  return edits + left.length;
+}
+
 export async function review(
   store: AppStore,
   user: string,
@@ -85,12 +130,22 @@ export async function review(
   getWeather: () => Promise<Weather> = forecast,
   ai: Ai = gemini,
 ) {
-  const mode = body.mode === "agent" ? "agent" : "manual";
-  if (body.action === "propose") {
+  // "timetable" is the plan code makes without a model.
+  const mode =
+    body.mode === "agent" || body.mode === "manual" ? body.mode : "timetable";
+  if (body.action === "open") {
     const id = randomUUID();
     const log = createRunLog(store, id);
+    log.add("request.opened", { user, mode });
+    await log.flush();
+    return { id };
+  }
+  if (body.action === "propose") {
+    const id = await runOf(store, user, body.run);
+    const log = createRunLog(store, id);
     const work = log.phase("propose", { user, mode }, async () => {
-      if (mode === "manual") return propose(store, user, body, id);
+      if (mode === "manual") return proposeByHand(store, user, body, id);
+      if (mode === "timetable") return propose(store, user, body, id);
       const started = Date.now();
       try {
         await checkBudget(store);
@@ -123,6 +178,8 @@ export async function review(
   const before = await profile(store, user);
   // Logged from here on: the id is known to be this user's own.
   const candidate = await loadProposal(store, before, id);
+  if (candidate.manual && body.action === "confirm")
+    throw new RequestError("This trip is planned by hand.", 409);
   const log = createRunLog(store, id);
   // A trip proposed by the agent is planned by it too.
   const planner = candidate.usage ? "agent" : mode;
@@ -242,10 +299,26 @@ async function buildPlan(
     const account = await profile(tx, user);
     const proposal = await loadProposal(tx, account, id);
     let plan: Plan;
+    let edits: number | null = null;
     if (body.action === "confirm") {
       plan = await confirm(tx, account, proposal, body, weather, generated);
     } else {
-      const current = (await tx.getPlan(id))?.plan;
+      const stored = (await tx.getPlan(id))?.plan;
+      // A trip planned by hand has no schedule before its first check.
+      const current: Plan | undefined =
+        stored ??
+        (proposal.manual
+          ? {
+              ...groupFields(account),
+              id,
+              state: "draft",
+              version: 0,
+              candidateConfirmed: true,
+              startPlaceId: proposal.origin,
+              startsAt: timestamp(proposal.date, proposal.from),
+              stops: [],
+            }
+          : undefined);
       if (
         !current ||
         current.creatorId !== user ||
@@ -265,19 +338,21 @@ async function buildPlan(
           422,
         );
       plan = next;
+      if (!proposal.manual) edits = countEdits(current.stops, plan.stops);
     }
     const checking = performance.now();
     const data = checkedData(plan, weather);
     const { errors } = validatePlan(plan, data);
     if (
-      proposal.pinned?.some(
+      !proposal.manual &&
+      (proposal.pinned?.some(
         (id) => !plan.stops.some((stop) => stop.placeId === id),
       ) ||
-      plan.stops.some(
-        (stop) =>
-          proposal.removed?.includes(stop.placeId) ||
-          !proposal.candidates.some((c) => c.id === stop.placeId),
-      )
+        plan.stops.some(
+          (stop) =>
+            proposal.removed?.includes(stop.placeId) ||
+            !proposal.candidates.some((c) => c.id === stop.placeId),
+        ))
     )
       errors.push({
         pointer: "/stops",
@@ -305,7 +380,9 @@ async function buildPlan(
       violations: errors.map((e) => e.code),
       stops: plan.stops.length,
     });
-    if (errors.length && body.action === "edit")
+    // By hand, the draft is kept with its errors shown at each stop, as after
+    // the agent. Save validates again and refuses it.
+    if (errors.length && body.action === "edit" && !proposal.manual)
       throw new RequestError(
         errors.map((e) => e.code + ": " + e.detail).join(" "),
         422,
@@ -331,6 +408,7 @@ async function buildPlan(
           byId.get(id)?.menu.find((m) => m.id === item)?.priceVnd,
       },
     );
+    if (edits !== null) log.add("plan.edited", { edits });
     await tx.putPlan({ plan, data });
     return { plan, cost, errors, warning };
   });

@@ -79,6 +79,33 @@ export const spendOf = (lines: RunLine[]) =>
 export const spentLastDay = async (store: AppStore, now = new Date()) =>
   spendOf(await linesSince(store, new Date(now.getTime() - 24 * HOUR)));
 
+/** Saved requests, timed from the log: opened by the user, to Save. */
+export function savedRequests(lines: RunLine[]) {
+  return [...Map.groupBy(lines, (l) => l.runId ?? "")]
+    .flatMap(([runId, run]) => {
+      const opened = run.find((l) => l.event === "request.opened");
+      const saved = run.find(
+        (l) => l.event === "plan.save" && l.status === 200,
+      );
+      if (!opened || !saved) return [];
+      const way = run.slice(0, run.indexOf(saved));
+      return [
+        {
+          runId,
+          mode: String(opened.mode),
+          openedAt: opened.time,
+          savedAt: saved.time,
+          seconds: (Date.parse(saved.time) - Date.parse(opened.time)) / 1000,
+          blocked: way
+            .filter((l) => l.event !== "repair.round")
+            .reduce((n, l) => n + ((l.violations as string[]) ?? []).length, 0),
+          edits: way.reduce((n, l) => n + Number(l.edits ?? 0), 0),
+        },
+      ];
+    })
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+}
+
 export function summarise(lines: RunLine[], now: Date, hours: number) {
   const plans = agentPlans(lines, now);
   const of = (event: string) => lines.filter((l) => l.event === event);
@@ -104,6 +131,7 @@ export function summarise(lines: RunLine[], now: Date, hours: number) {
   return {
     hours,
     plans: plans.length,
+    requests: savedRequests(lines),
     perHour: Array.from({ length: hours }, (_, i) => {
       const hour = lastHour - hours + 1 + i;
       return {

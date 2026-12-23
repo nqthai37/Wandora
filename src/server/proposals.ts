@@ -13,6 +13,8 @@ export type Proposal = {
   from: string;
   to: string;
   origin: string;
+  /** Planned by hand: any place of the catalog, no candidates. */
+  manual?: boolean;
   candidates: { id: string; score: number; reason: string }[];
   frame?: string;
   memberScores?: Record<
@@ -146,6 +148,17 @@ export async function propose(
     );
   proposal.candidates = candidates;
   Object.assign(proposal, extra);
+  return persistProposal(store, user, group.id, proposal);
+}
+/** Manual mode: the trip's dates, hours and start. The user picks the places. */
+export async function proposeByHand(
+  store: AppStore,
+  user: string,
+  body: Record<string, unknown>,
+  id?: string,
+) {
+  const { proposal, group } = await prepareProposal(store, user, body, id);
+  proposal.manual = true;
   return persistProposal(store, user, group.id, proposal);
 }
 export async function loadProposal(

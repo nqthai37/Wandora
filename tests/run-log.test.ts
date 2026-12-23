@@ -262,7 +262,7 @@ describe("one id from the request to Save", () => {
   const propose = async () => {
     const p = await review(store, "user-a", {
       action: "propose",
-      mode: "manual",
+      mode: "timetable",
       ...trip,
     });
     if (!("candidates" in p)) throw new Error("no proposal");
