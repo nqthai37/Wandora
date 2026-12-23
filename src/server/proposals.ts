@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { openFirst } from "@/shared/holidays";
+import { openFirst } from "../shared/holidays";
 import { profile, RequestError, type Profile } from "./accounts";
 import { byId, catalog, minutes, travel } from "./catalog";
 import type { AppStore } from "./plans/store";

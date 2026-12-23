@@ -1,6 +1,6 @@
 import "server-only";
 
-import { openFirst, openOnHoliday } from "@/shared/holidays";
+import { openFirst, openOnHoliday } from "../../shared/holidays";
 import { WEEKDAYS, type Period, type Place } from "../data/catalog";
 import { intBetween, oneOf, strictArgs, text, type Check } from "./args";
 import type { ToolContext } from "./context";

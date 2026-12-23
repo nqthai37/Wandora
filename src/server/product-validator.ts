@@ -1,5 +1,5 @@
 import "server-only";
-import { holidayOn } from "@/shared/holidays";
+import { holidayOn } from "../shared/holidays";
 import { byId, travel } from "./catalog";
 import type { Catalog } from "./data/catalog";
 import type { DraftCheck } from "./agent/loop";

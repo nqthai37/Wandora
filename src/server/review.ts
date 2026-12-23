@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { holidaysIn } from "@/shared/holidays";
+import { holidaysIn } from "../shared/holidays";
 import { profile, RequestError, type Profile } from "./accounts";
 import { generateRanking, proposeWithAgent } from "./candidate-review";
 import { byId } from "./catalog";
