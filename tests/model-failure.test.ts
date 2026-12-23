@@ -9,8 +9,9 @@ import { PlanStore } from "@/server/plans/store";
 import { readPlans, review, type Ai } from "@/server/review";
 import { readRun } from "@/server/run-log";
 
-// On 17 December Gemini answered 429 for the rest of the day. The command-line
-// agent fell back to a plan made by code; the web planner said "Request failed."
+// On 17 December Gemini answered 429 in CI (docs/postmortem). The command-line
+// agent fell back to a plan made by code; the web planner had no fallback, so
+// the same error would have ended there in "Request failed."
 let store: PlanStore;
 const weather = async () => frozen;
 const trip = {
