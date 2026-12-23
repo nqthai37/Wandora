@@ -457,7 +457,12 @@ export default function Workspace({ places }: { places: Place[] }) {
         ) : tab === "Saved" ? (
           <section className="panel">
             <h2>{group.name} · Saved trips</h2>
-            <SavedTrips plans={plans} places={places} />
+            <SavedTrips
+              plans={plans}
+              places={places}
+              members={account.members}
+              refresh={() => go("Saved")}
+            />
           </section>
         ) : (
           <Planner

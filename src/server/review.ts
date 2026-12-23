@@ -184,6 +184,28 @@ export async function review(
       throw error;
     });
   }
+  if (body.action === "revise") {
+    const id = String(body.id);
+    const before = await profile(store, user);
+    const current = (await store.getPlan(id))?.plan;
+    if (
+      !current ||
+      current.state !== "saved" ||
+      current.groupId !== before.group?.id
+    )
+      throw new RequestError("Shared trip not found.", 404);
+    if (body.confirmed !== true)
+      throw new RequestError("Confirm your changes.");
+    const candidate = await loadProposal(
+      store,
+      { ...before, user: current.creatorId },
+      id,
+    );
+    const log = createRunLog(store, id);
+    return log.phase("revise", { user }, () =>
+      buildPlan(store, user, body, getWeather, before, candidate, log, ai),
+    );
+  }
   if (body.action !== "edit" && body.action !== "confirm")
     throw new RequestError("Invalid action.");
   const id = String(body.id);
@@ -313,13 +335,25 @@ async function buildPlan(
   }
   return store.transaction(async (tx) => {
     const account = await profile(tx, user);
-    const proposal = await loadProposal(tx, account, id);
+    const shared = body.action === "revise";
+    const stored = (await tx.getPlan(id))?.plan;
+    if (
+      shared &&
+      (!stored ||
+        stored.groupId !== account.group?.id ||
+        stored.state !== "saved")
+    )
+      throw new RequestError("Shared trip not found.", 404);
+    const proposal = await loadProposal(
+      tx,
+      shared && stored ? { ...account, user: stored.creatorId } : account,
+      id,
+    );
     let plan: Plan;
     let edits: number | null = null;
     if (body.action === "confirm") {
       plan = await confirm(tx, account, proposal, body, weather, generated);
     } else {
-      const stored = (await tx.getPlan(id))?.plan;
       // A trip planned by hand has no schedule before its first check.
       const current: Plan | undefined =
         stored ??
@@ -337,14 +371,20 @@ async function buildPlan(
           : undefined);
       if (
         !current ||
-        current.creatorId !== user ||
-        current.state !== "draft" ||
+        (!shared &&
+          (current.creatorId !== user || current.state !== "draft")) ||
         current.version !== body.version
       )
-        throw new RequestError("Draft changed. Reopen it.", 409);
+        throw new RequestError(
+          shared
+            ? "Someone saved a newer version. Your edits are still here. Compare before reloading."
+            : "Draft changed. Reopen it.",
+          409,
+        );
       const next = {
         ...current,
         ...groupFields(account),
+        creatorId: current.creatorId,
         version: current.version + 1,
         stops: body.stops,
       };
@@ -398,7 +438,10 @@ async function buildPlan(
     });
     // By hand, the draft is kept with its errors shown at each stop, as after
     // the agent. Save validates again and refuses it.
-    if (errors.length && body.action === "edit" && !proposal.manual)
+    if (
+      errors.length &&
+      (shared || (body.action === "edit" && !proposal.manual))
+    )
       throw new RequestError(
         errors.map((e) => e.code + ": " + e.detail).join(" "),
         422,

@@ -44,3 +44,4 @@ next-env.d.ts
 
 # copies of data/ built by evals/own/make-data.mjs
 /.eval-data/
+/ACCESS.md
