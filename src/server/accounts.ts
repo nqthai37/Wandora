@@ -23,6 +23,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_handle_lower ON users (lower(handle));
 CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, name TEXT NOT NULL, invite TEXT UNIQUE NOT NULL, budget BIGINT NOT NULL, owner TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS participants(trip TEXT NOT NULL, "user" TEXT NOT NULL, cap BIGINT, PRIMARY KEY(trip,"user"));
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, owner TEXT NOT NULL, trip TEXT NOT NULL, payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS personal_places (
+ uid TEXT NOT NULL, place TEXT NOT NULL, wish INTEGER NOT NULL DEFAULT 0,
+ visited TEXT, stars INTEGER CHECK (stars BETWEEN 1 AND 5), note TEXT,
+ PRIMARY KEY(uid,place), CHECK(stars IS NULL OR visited IS NOT NULL)
+);
 `);
 }
 export function secret() {

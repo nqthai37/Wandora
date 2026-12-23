@@ -290,16 +290,26 @@ article {
   overflow: auto;
   width: min(100%, 680px);
 }
-article img {
+article > img {
   width: 100%;
   object-fit: cover;
   border-radius: 15px;
 }
 .close {
+  z-index: 1;
   float: right;
   position: sticky;
   top: 0;
   margin: 8px;
+}
+.place-map {
+  height: clamp(220px, 35vh, 390px);
+  isolation: isolate;
+  border-radius: 16px;
+  margin: 16px 0;
+}
+.place-map img {
+  border-radius: 0;
 }
 .stop {
   border-top: 1px solid var(--line);

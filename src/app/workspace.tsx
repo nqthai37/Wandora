@@ -4,6 +4,7 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Plan } from "@/server/plans/types";
 import Planner from "./planner";
+import { PlaceCard, MyPlaces } from "./journal";
 import SavedTrips from "./saved-trips";
 import Image from "next/image";
 
@@ -109,15 +110,17 @@ export default function Workspace({ places }: { places: Place[] }) {
             <span>✳</span> Wandora
           </button>
           <div className="tabs">
-            {["Explore", "Plan a trip", "Group", "Saved"].map((name) => (
-              <button
-                key={name}
-                aria-pressed={tab === name}
-                onClick={() => go(name)}
-              >
-                {name}
-              </button>
-            ))}
+            {["Explore", "My places", "Plan a trip", "Group", "Saved"].map(
+              (name) => (
+                <button
+                  key={name}
+                  aria-pressed={tab === name}
+                  onClick={() => go(name)}
+                >
+                  {name}
+                </button>
+              ),
+            )}
           </div>
           <button className="outline" onClick={() => go("Group")}>
             {account?.handle || "Sign in"}
@@ -246,6 +249,11 @@ export default function Workspace({ places }: { places: Place[] }) {
                     {selected.address} ↗
                   </a>
                   <p>{selected.description}</p>
+                  <PlaceCard
+                    key={selected.id}
+                    place={selected}
+                    signedIn={!!account}
+                  />
                   <details>
                     <summary>Opening hours</summary>
                     {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
@@ -315,6 +323,14 @@ export default function Workspace({ places }: { places: Place[] }) {
               </button>
             </form>
           </section>
+        ) : tab === "My places" ? (
+          <MyPlaces
+            places={places}
+            open={(p) => {
+              select(p);
+              go("Explore");
+            }}
+          />
         ) : tab === "Group" || !group ? (
           <section className="panel">
             <div className="row">
