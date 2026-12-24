@@ -17,6 +17,7 @@ export async function generateRanking(
   prompt: string,
   signal: AbortSignal,
   onUsage?: (usage: ModelUsage) => void,
+  schema?: object,
 ) {
   const apiKey = process.env.GEMINI_API_KEY,
     model = process.env.GEMINI_MODEL;
@@ -25,10 +26,18 @@ export async function generateRanking(
       "AI planning needs a model configured on the server.",
       503,
     );
-  const response = await new GoogleGenAI({ apiKey }).models.generateContent({
+  const response = await new GoogleGenAI({
+    apiKey,
+    // One retry when the model is busy, as in the agent's own client.
+    httpOptions: { retryOptions: { attempts: 2 } },
+  }).models.generateContent({
     model,
     contents: prompt,
-    config: { responseMimeType: "application/json", abortSignal: signal },
+    config: {
+      responseMimeType: "application/json",
+      responseJsonSchema: schema,
+      abortSignal: signal,
+    },
   });
   const used = response.usageMetadata;
   onUsage?.({
@@ -42,6 +51,47 @@ export async function generateRanking(
   } catch {
     throw new RequestError("Gemini returned unreadable candidate scores.", 502);
   }
+}
+
+/**
+ * The exact shape of the answer: one entry per place and member, in order.
+ * Without it, Gemini sometimes sent broken JSON or skipped a member, and code
+ * had to choose the places.
+ */
+function scoresSchema(places: string[], members: string[]) {
+  const record = (properties: Record<string, object>) => ({
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+  });
+  const list = (entries: object[]) => ({
+    type: "array",
+    prefixItems: entries,
+    minItems: entries.length,
+    maxItems: entries.length,
+  });
+  const only = (id: string) => ({ type: "string", enum: [id] });
+  return {
+    ...record({
+      frame: { type: "string" },
+      places: list(
+        places.map((id) =>
+          record({ id: only(id), ratings: { $ref: "#/$defs/ratings" } }),
+        ),
+      ),
+    }),
+    $defs: {
+      ratings: list(
+        members.map((id) =>
+          record({
+            member: only(id),
+            score: { type: "number", minimum: 0, maximum: 10 },
+            reason: { type: "string" },
+          }),
+        ),
+      ),
+    },
+  };
 }
 
 export async function proposeWithAgent(
@@ -156,7 +206,15 @@ export async function proposeWithAgent(
       log,
       () =>
         Promise.race([
-          generate(prompt, controller.signal, (usage) => (used = usage)),
+          generate(
+            prompt,
+            controller.signal,
+            (usage) => (used = usage),
+            scoresSchema(
+              places.map((p) => p.id),
+              people.map((m) => m.id),
+            ),
+          ),
           timeout,
         ]),
       () => used,
@@ -165,41 +223,42 @@ export async function proposeWithAgent(
     clearTimeout(timer);
   }
   if (Date.now() - start >= AGENT_LIMITS.timeoutMs) throw expired();
-  const fail = (): never => {
-    throw new RequestError("Gemini returned incomplete candidate scores.", 502);
+  const fail = (what: string): never => {
+    throw new RequestError(
+      `Gemini returned incomplete candidate scores: ${what}.`,
+      502,
+    );
   };
   const object = (x: unknown): Record<string, unknown> =>
     x && typeof x === "object" && !Array.isArray(x)
       ? (x as Record<string, unknown>)
-      : fail();
+      : fail("not an object");
   const answer = object(data);
-  if (
-    typeof answer.frame !== "string" ||
-    !answer.frame.trim() ||
-    !Array.isArray(answer.places) ||
-    answer.places.length !== places.length
-  )
-    return fail();
-  const rows = answer.places.map(object);
+  if (typeof answer.frame !== "string" || !answer.frame.trim())
+    return fail("frame");
+  if (!Array.isArray(answer.places)) return fail("places");
+  if (answer.places.length !== places.length)
+    return fail(`${answer.places.length} of ${places.length} places`);
+  const rows = answer.places.map((x) => object(x));
   const memberScores: NonNullable<Proposal["memberScores"]> = {};
   proposal.candidates = places
     .map((p) => {
       const row = rows.find((r) => r.id === p.id);
       if (!Array.isArray(row?.ratings) || row.ratings.length !== people.length)
-        return fail();
-      const ratings = row.ratings.map(object);
+        return fail(`${p.id} ratings`);
+      const ratings = row.ratings.map((x) => object(x));
       const scores = people.map((m, i) => {
         const r = ratings.find((x) => x.member === m.id);
+        if (!r) return fail(`${p.id} ${m.id}`);
         if (
-          !r ||
           typeof r.score !== "number" ||
           !Number.isFinite(r.score) ||
           r.score < 0 ||
-          r.score > 10 ||
-          typeof r.reason !== "string" ||
-          !r.reason.trim()
+          r.score > 10
         )
-          return fail();
+          return fail(`${p.id} ${m.id} score`);
+        if (typeof r.reason !== "string" || !r.reason.trim())
+          return fail(`${p.id} ${m.id} reason`);
         return {
           userId: members[i].userId,
           score: r.score,
