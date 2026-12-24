@@ -83,3 +83,68 @@ it("does not use a forecast older than a day: outdoor stops stay blocked", async
     { level: "error", error: "HTTP 429" },
   ]);
 });
+
+// The host shares its internet address with other sites, so the service can
+// refuse ours all day. A job elsewhere publishes the same forecast as a file.
+const published = (at: string, hours: object = { [HOUR]: 30 }) =>
+  Response.json({ at, hours });
+const byAddress = (file: () => Response | Promise<Response>) =>
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("open-meteo") ? download() : file(),
+  );
+const ago = (hours: number) =>
+  new Date(NOW.getTime() - hours * 3_600_000).toISOString();
+
+it("reads the published copy when the service refuses the host", async () => {
+  download.mockImplementation(async () =>
+    Response.json({ reason: "Daily limit exceeded" }, { status: 429 }),
+  );
+  byAddress(() => published(ago(3)));
+  expect((await load()).hours).toEqual({ [HOUR]: 30 });
+  // Asking again at once cannot help against a request limit.
+  expect(download).toHaveBeenCalledTimes(1);
+  expect(await failures()).toMatchObject([
+    {
+      level: "warn",
+      error: "HTTP 429: Daily limit exceeded",
+      copyFrom: ago(3),
+    },
+  ]);
+});
+
+it("takes the newer of the published and the stored copy", async () => {
+  download.mockResolvedValueOnce(answer(20));
+  await load();
+  later(120);
+  download.mockImplementation(async () => refused());
+  byAddress(() => published(ago(3)));
+  expect((await load()).hours).toEqual({ [HOUR]: 20 });
+});
+
+it("does not trust an old, future or malformed published copy", async () => {
+  download.mockImplementation(async () => refused());
+  for (const file of [
+    () => published(ago(25)),
+    () => published(ago(-2)),
+    () => published("yesterday"),
+    () => published(ago(1), { [HOUR]: 130 }),
+    () => published(ago(1), { [HOUR]: "0" }),
+    () => published(ago(1), { later: 10 }),
+    () => published(ago(1), {}),
+    () => Response.json(null),
+    () => new Response("<html>"),
+  ]) {
+    byAddress(file);
+    expect((await load()).hours).toEqual({});
+    expect((await failures()).at(-1)?.level).toBe("error");
+  }
+});
+
+it("keeps a good download when the copy cannot be stored", async () => {
+  download.mockResolvedValueOnce(answer(20));
+  vi.spyOn(store, "run").mockRejectedValueOnce(new Error("read-only"));
+  expect((await load()).hours).toEqual({ [HOUR]: 20 });
+  expect(await failures()).toMatchObject([
+    { level: "warn", error: "Not stored: read-only" },
+  ]);
+});

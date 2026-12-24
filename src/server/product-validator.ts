@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  downloadForecast,
+  readForecast,
+  type Forecast,
+} from "../shared/forecast";
 import { holidayOn } from "../shared/holidays";
 import { byId, travel } from "./catalog";
 import type { Catalog } from "./data/catalog";
@@ -65,30 +70,32 @@ export function checkDraft(base: Plan, weather: Weather): DraftCheck {
     };
   };
 }
-const FORECAST_URL =
-  "https://api.open-meteo.com/v1/forecast?latitude=10.7769&longitude=106.7009&hourly=precipitation_probability&timezone=Asia%2FHo_Chi_Minh&forecast_days=7";
+/** The same forecast, written by .github/workflows/forecast.yml. */
+const PUBLISHED = [
+  "https://raw.githubusercontent.com/nqthai37/Wandora/forecast-data/forecast.json",
+  "https://cdn.jsdelivr.net/gh/nqthai37/Wandora@forecast-data/forecast.json",
+];
 const FRESH_MS = 30 * 60_000;
 const USABLE_MS = 24 * 3_600_000;
 
-async function download(): Promise<Weather["hours"]> {
-  const response = await fetch(FORECAST_URL, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const { hourly } = await response.json();
-  return Object.fromEntries(
-    hourly.time.map((time: string, i: number) => [
-      time + ":00+07:00",
-      hourly.precipitation_probability[i],
-    ]),
-  );
+async function published(): Promise<Forecast | undefined> {
+  for (const url of PUBLISHED) {
+    const file = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+    const copy = readForecast(file);
+    if (copy) return copy;
+  }
 }
 
 /**
- * The live forecast. The last good one is kept in the database, because the
- * host sleeps and forgets its memory. When the service fails twice, a copy of
- * the last 24 hours is used; without one, missing hours block outdoor stops.
+ * The live forecast. The host shares its internet address with other sites, so
+ * the service can refuse it (HTTP 429). Then the newest copy of the last 24
+ * hours is used: the published file, or the last good one from the database.
+ * Without one, missing hours block outdoor stops.
  */
 export async function forecast(store: AppStore, log: RunLog): Promise<Weather> {
   const now = Date.now();
@@ -98,26 +105,47 @@ export async function forecast(store: AppStore, log: RunLog): Promise<Weather> {
   const row = await store.get(
     "SELECT at, hours FROM forecasts WHERE id='hcmc'",
   );
-  const at = String(row?.at);
-  const age = row ? now - Date.parse(at) : Infinity;
-  const copy = () => JSON.parse(String(row?.hours)) as Weather["hours"];
-  if (age < FRESH_MS) return { forecastStart, hours: copy() };
-  try {
-    const hours = await download().catch(download);
-    await store.run(
-      `INSERT INTO forecasts(id, at, hours) VALUES ('hcmc',?,?)
+  const stored = row && {
+    at: String(row.at),
+    hours: JSON.parse(String(row.hours)) as Weather["hours"],
+  };
+  const age = (copy: Forecast) => now - Date.parse(copy.at);
+  if (stored && age(stored) < FRESH_MS)
+    return { forecastStart, hours: stored.hours };
+  const keep = (copy: Forecast) =>
+    store
+      .run(
+        `INSERT INTO forecasts(id, at, hours) VALUES ('hcmc',?,?)
 ON CONFLICT (id) DO UPDATE SET at=excluded.at, hours=excluded.hours`,
-      new Date(now).toISOString(),
-      JSON.stringify(hours),
-    );
+        copy.at,
+        JSON.stringify(copy.hours),
+      )
+      .catch((error) =>
+        log.add("forecast.failed", {
+          level: "warn",
+          error: "Not stored: " + errorText(error),
+        }),
+      );
+  try {
+    const hours = await downloadForecast().catch((error) => {
+      // Asking again at once cannot help against a request limit.
+      if (errorText(error).startsWith("HTTP 429")) throw error;
+      return downloadForecast();
+    });
+    await keep({ at: new Date(now).toISOString(), hours });
     return { forecastStart, hours };
   } catch (error) {
-    const usable = age < USABLE_MS;
+    const file = await published();
+    const [copy] = [file, stored]
+      .filter((c) => c !== undefined)
+      .filter((c) => age(c) >= 0 && age(c) < USABLE_MS)
+      .sort((a, b) => age(a) - age(b));
+    if (copy && copy === file) await keep(copy);
     log.add("forecast.failed", {
-      level: usable ? "warn" : "error",
+      level: copy ? "warn" : "error",
       error: errorText(error),
-      ...(usable ? { copyFrom: at } : {}),
+      ...(copy ? { copyFrom: copy.at } : {}),
     });
-    return { forecastStart, hours: usable ? copy() : {} };
+    return { forecastStart, hours: copy?.hours ?? {} };
   }
 }

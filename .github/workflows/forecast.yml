@@ -1,0 +1,45 @@
+# The website's host shares its internet address with other sites, so the
+# weather service can refuse it (HTTP 429). This job downloads the same forecast
+# from here and publishes it on the forecast-data branch, where the website
+# reads it when it is refused. It uses no model and no secret.
+name: Forecast
+
+on:
+  schedule:
+    - cron: "20 */3 * * *"
+  workflow_dispatch:
+  # Also when the job itself changes, which is how a change to it is tested.
+  push:
+    paths:
+      - .github/workflows/forecast.yml
+      - scripts/fetch-forecast.mjs
+      - src/shared/forecast.ts
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forecast
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          ref: forecast-data
+          path: forecast-data
+      - run: node scripts/fetch-forecast.mjs forecast-data/forecast.json
+      - name: Publish
+        working-directory: forecast-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecast.json
+          git commit -m "data: hourly rain forecast for Ho Chi Minh City"
+          git push origin HEAD:forecast-data
