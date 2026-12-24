@@ -888,3 +888,79 @@ Thái requested review of Kiệt's work, a deployment check, a work plan and imp
 - **Rejected** — A static health response could capture a build-time SHA. The route list showed a static route on the first successful build. Codex added request-time rendering and verified a dynamic route on rebuild. The old health test also caught the response change.
 - **Rejected** — Git ignore alone did not keep the private access file out of local build traces. Codex found its path in two Next.js file lists, excluded private files from tracing and Docker, then verified zero private references in rebuilt route manifests.
 - **Evidence limits** — An isolated [alert drill](docs/evidence/pa5-local-drill.jsonl) uses generated durations and a simulated clock. No live incident, webhook receipt or human timing result is claimed. The production run list was empty at the check. A saved production run is required for the model cost in [README](README.md). The operations token remains private.
+
+## PA#5 — Person A, with Claude Code — 24 December 2026
+
+Person A worked with Claude Code (Claude Opus 5.6) and approved every push. Person A signed in to the
+live site with a demo account and entered the log token; Claude then tested the site in that browser
+and read the logs there.
+
+### The weather fix that did not work — 24 December 2026
+
+Part: `src/server/product-validator.ts`, `src/shared/forecast.ts`, `forecast.yml`.
+
+- **Found:** a live plan was refused with `weather-unavailable` (run
+  `73d68e42-00f7-4b8e-adf0-54354fae8519`). The site had no rain forecast, and an outdoor stop in the
+  next 7 days is not allowed without one. The code swallowed the error, so the log could not say why.
+- **Wrong - Claude's first fix guessed the cause.** `2cae8a4` tried the download twice and kept the
+  last good copy. It passed its tests and was deployed, and the next live plan was refused in the
+  same way (run `c3e123c4-4c66-4823-a145-1d78a50f737b`).
+- **What helped was the log line in that fix:** `forecast.failed`, `HTTP 429`. Open-Meteo refused the
+  site for too many requests, so a second try could not help. A later line says that the _daily_
+  limit was exceeded. We think that other sites on the host's shared address used it up; we cannot
+  see that.
+- **Changed:** a GitHub job publishes the same forecast every three hours, and the site reads it when
+  Open-Meteo refuses (`aaf8ad8`, `e12a74b`). A copy older than 24 hours is not used.
+- **Wrong - the first fix could also lose a good forecast.** When the database did not store it, the
+  code threw it away. `aaf8ad8` keeps it, with a test.
+- **Rejected - letting outdoor stops pass without a forecast.** It would have hidden the error and
+  weakened a validator rule.
+- **Checked on the live site:** with Open-Meteo still refusing, Gemini planned an outdoor museum for 27
+  December and it was saved (run `1617f0cf-e393-4f8f-ba83-2b288ad47146`, version `4bc5421`).
+
+### What one plan costs in production — 24 December 2026
+
+- **Model:** `gemini-3.5-flash-lite`.
+- **Cost of one saved plan: $0.021 on average**, from $0.014 to $0.044. These are the ten agent plans
+  of the [comparison](docs/manual-vs-agent.md), added up from the `costUsd` of their log lines:
+  $0.213 in total. The dearest is c05, a two-day trip with ten model calls.
+- **Limits of this number:** it is the paid price of the tokens ($0.30 and $2.50 per million). The key
+  is on the free tier, so it is not a bill. The tries that were thrown away are not in it.
+
+### Gemini's incomplete scores — 24 December 2026
+
+Part: `src/server/candidate-review.ts`, `tests/ranking-request.test.ts`.
+
+- **Found by Person A in the timed runs:** "Gemini did not answer", up to eight times for one trip.
+  The log showed two causes. Some were Google's 503, "high demand". In the others Gemini had
+  answered, but the scores were incomplete or not valid JSON.
+- **Changed first** (`fe6fb0b`): the request names every field, and a busy model is asked once more.
+- **Then Claude repeated trip c07 with the real model.** One of four old requests gave four ratings
+  for a place and none for the fourth member. The first fix still allowed a member to be named twice,
+  so `5cfd6c3` asks for one entry per place and member, in order.
+- **Checked:** six real requests for c07 with the final format were all complete. This is a small
+  sample. Google can still answer 503 twice, and then code chooses the places.
+- **The alert fired on the live site** at 18:04:14, by itself, after two of these plans:
+  [evidence](docs/evidence/pa5-live-alert.md).
+
+### Review of Person B's pull request — 24 December 2026
+
+- **Changed after the review of PR #29:** the review form is visible before a check-in, so that the
+  refusal can be seen (`5c2dd8b`); a problem report stays on its stop when the group changes the time
+  (`ec3c536`); a failed match says that Gemini did not answer (`b3e6285`); the `forecasts` table is
+  closed to direct access (`8ba8f1b`).
+
+### The agent against manual mode — 24 December 2026
+
+Part: `docs/manual-vs-agent.md`, `src/server/comparison.ts`.
+
+- **Rejected - using Claude for the 20 timed runs.** The comparison measures a person, so Person A did
+  them. Claude checked each run in the log, worked out the numbers and wrote the analysis.
+- **Result:** the agent missed the target. In the median it took 1.58 times as long as Person A.
+- **Not counted:** 30 agent requests, most of them because code had chosen the places. One of them, for
+  c07, would have been a win for the agent. We left it out because code had made its timetable, and
+  the rule against that was written before the first run.
+- **Found late by Claude:** c01 to c03 were done in the wrong group. The groups of all ten requests were
+  swapped instead of repeating three.
+- **Changed:** Person B's script refused runs of two versions. It now lists the versions, because a fix
+  was deployed between the runs. The document says which run used which.
