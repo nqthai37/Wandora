@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS safety_reports(id TEXT PRIMARY KEY, reporter TEXT NOT
     reporter TEXT NOT NULL, created_at TEXT NOT NULL,
     UNIQUE (run_id, place_id, starts_at, reason, reporter)
   );
+  CREATE TABLE IF NOT EXISTS forecasts (
+    id TEXT PRIMARY KEY, at TEXT NOT NULL, hours TEXT NOT NULL
+  );
 `;
 
 export class PlanStore implements AppStore {

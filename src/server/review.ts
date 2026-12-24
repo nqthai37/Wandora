@@ -18,12 +18,7 @@ import {
   proposeByHand,
   type Proposal,
 } from "./proposals";
-import {
-  checkedData,
-  forecast,
-  withHolidays,
-  type Weather,
-} from "./product-validator";
+import { checkedData, forecast, withHolidays } from "./product-validator";
 import { validPlan, validatePlan } from "./plans/validate";
 import { computeCost } from "./tools/compute-cost";
 import { checkAlert } from "./alert";
@@ -133,7 +128,7 @@ export async function review(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
-  getWeather: () => Promise<Weather> = forecast,
+  getWeather: typeof forecast = forecast,
   ai: Ai = gemini,
 ) {
   // "timetable" is the plan code makes without a model.
@@ -234,7 +229,7 @@ async function buildPlan(
   store: AppStore,
   user: string,
   body: Record<string, unknown>,
-  getWeather: () => Promise<Weather>,
+  getWeather: typeof forecast,
   before: Profile,
   candidate: Proposal,
   log: RunLog,
@@ -242,7 +237,7 @@ async function buildPlan(
 ) {
   const { id } = candidate;
   const resumed = Date.now();
-  const weather = await getWeather();
+  const weather = await getWeather(store, log);
   let generated: Plan["stops"] | undefined;
   let warning: string | null = null;
   if (body.action === "confirm" && (candidate.usage || body.mode === "agent")) {
