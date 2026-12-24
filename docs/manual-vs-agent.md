@@ -1,33 +1,95 @@
-# Manual versus Gemini
+# The agent against manual mode, on 10 requests
 
-**Status on 23 December 2026** — protocol prepared. No timed pairs or speed claim yet.
+**Question:** does the agent reach a saved schedule with no violations in at most half the time a
+person takes in manual mode?
 
-## Inputs
+**Status on 24 December 2026:** the requests and the method are ready. No run has been timed yet.
 
-Use [the first ten dev requests](../travel-eval/dev-set/requests.jsonl), moving every trip forward 14 days to keep weekdays and use future dates. This adaptation changes holiday and weather exposure. Use the same live conditions for both modes and record any changes. Dates below are inclusive, in Ho Chi Minh City time. Amounts are thousands of VND. Each slash separates a member, with individual caps in parentheses. Use a one-person group for solo requests.
+## Method
 
-| ID  | Dates     | Hours       | Origin | Budget | Interests and caps                                         | First  |
-| --- | --------- | ----------- | ------ | -----: | ---------------------------------------------------------- | ------ |
-| d01 | Dec 28    | 08:00–18:00 | p014   |    300 | history, culture                                           | Manual |
-| d02 | Jan 2     | 09:00–21:00 | p079   |    150 | food, street_food                                          | Gemini |
-| d03 | Dec 29    | 09:00–20:00 | p017   |    900 | art (200) / food (400) / shopping, entertainment           | Manual |
-| d04 | Jan 2–3   | 08:30–21:00 | p013   |   1600 | nature / family / food / nature, photography               | Gemini |
-| d05 | Jan 1     | 17:00–23:30 | p017   |    600 | nightlife, view                                            | Manual |
-| d06 | Dec 30    | 07:00–12:00 | p020   |    500 | cafe (250) / religion (250)                                | Gemini |
-| d07 | Jan 7     | 09:00–17:00 | p016   |    500 | nature, photography                                        | Manual |
-| d08 | Jan 3     | 10:00–19:00 | p079   |   1000 | food (100) / shopping (150) / food / local_life / shopping | Gemini |
-| d09 | Dec 31    | 13:00–22:00 | p099   |    350 | street_food, local_life                                    | Manual |
-| d10 | Dec 28–29 | 08:00–17:00 | p004   |    700 | art, history                                               | Gemini |
+- **Where:** the deployment, https://wandora-pa3.onrender.com. All 20 runs use one commit and one
+  account; the script below refuses anything else.
+- **Who:** Quách Châu Hạo Kiệt (23127078) does all 20 runs. They had read the list of requests before
+  the first run, and had not planned any of them.
+- **Requests:** our own, `c01` to `c10`, written for this test and not taken from the dev set. Before
+  the test we checked with our validator that each one has at least one valid schedule.
+- **Order:** the mode that goes first alternates, so that the second run does not always profit from
+  the first.
+- **Time:** from the log, not a stopwatch. It starts at `request.opened`, when the person presses
+  "Plan with Gemini" or "Plan it myself", and ends at `plan.save` with status 200. Filling in the
+  form counts in both modes.
+- **When a schedule is finished:** the person would send it to the group, every day has at least one
+  stop, and Save accepts it. In manual mode the person plans 2 to 4 stops a day, or 1 to 2 in a
+  half day or an evening. The agent's screen can change and remove stops but not add them, so the
+  table also gives the number of stops of both schedules.
+- **When Gemini does not answer** and code makes the plan (red notice), the run does not measure the
+  agent. It is done again, and both run ids are listed.
 
-## Procedure
+## Requests
 
-1. Record the operator, prior exposure to each request, date, device, deployment SHA and any warm-up. Use one human planner and account throughout. Prepare the relevant group, interests and caps before each pair. Keep those inputs fixed for both attempts.
-2. Start with the mode in the last column. From the mode click, enter dates, hours and origin. Build an itinerary you would actually accept. Check hours, interests, travel and spend. Save, then repeat from a fresh request in the other mode. Record failures, fallbacks and interruptions alongside the pair. Do not replace a slow attempt silently.
-3. In [operations](https://wandora-pa3.onrender.com/ops), identify both run IDs. Put ten objects like `{"id":"d01","manual":"UUID","agent":"UUID"}` into a JSON array in order. Keep the read-only token in the private environment. From the repo root, run the following on Node 24.
+| Id  | Group | Dates          | Hours       | Starting point                  | Why it is here              |
+| --- | ----- | -------------- | ----------- | ------------------------------- | --------------------------- |
+| c01 | Four  | 28 Dec 2026    | 08:00–19:00 | Bảo tàng Chứng tích Chiến tranh | an ordinary full day        |
+| c02 | Four  | 29 Dec 2026    | 13:00–20:00 | Bưu điện Trung tâm Sài Gòn      | afternoon into evening      |
+| c03 | Four  | 30 Dec 2026    | 17:00–22:00 | Bảo tàng Chứng tích Chiến tranh | evening only                |
+| c04 | Four  | 1 Jan 2027     | 09:00–18:00 | Bưu điện Trung tâm Sài Gòn      | public holiday              |
+| c05 | Four  | 28–29 Dec 2026 | 09:00–17:00 | Bảo tàng Chứng tích Chiến tranh | two days on one budget      |
+| c06 | Two   | 27 Dec 2026    | 08:00–12:00 | Bưu điện Trung tâm Sài Gòn      | one morning                 |
+| c07 | Two   | 30 Dec 2026    | 10:00–21:00 | VietCharm Culture & Dining Show | a long day                  |
+| c08 | Two   | 26 Dec 2026    | 18:00–23:00 | Bưu điện Trung tâm Sài Gòn      | rain forecast that evening  |
+| c09 | Two   | 29–30 Dec 2026 | 08:00–19:00 | VietCharm Culture & Dining Show | two full days, small budget |
+| c10 | Two   | 28 Dec 2026    | 11:00–15:00 | Bảo tàng Chứng tích Chiến tranh | four hours around lunch     |
+
+**Groups**
+
+- **Four:** `PA3 Demo 8b1bce`, four members, 1,000,000 VND in total. The lowest cap is 300,000 VND,
+  so nobody may spend more than that.
+- **Two:** `Compare pair`, accounts `pa3demo8b1bce1` and `pa3demo8b1bce2`, 500,000 VND in total, no
+  caps.
+
+## Order of the runs
+
+| Request | First  | Second | Notes made during the run |
+| ------- | ------ | ------ | ------------------------- |
+| c01     | Manual | Agent  |                           |
+| c02     | Agent  | Manual |                           |
+| c03     | Manual | Agent  |                           |
+| c04     | Agent  | Manual |                           |
+| c05     | Manual | Agent  |                           |
+| c06     | Agent  | Manual |                           |
+| c07     | Manual | Agent  |                           |
+| c08     | Agent  | Manual |                           |
+| c09     | Manual | Agent  |                           |
+| c10     | Agent  | Manual |                           |
+
+## Results
+
+Every number comes from the log of the run. `pairs.json` lists the two run ids of each request, in
+the order of the table, as `{"id":"c01","manual":"<run id>","agent":"<run id>"}`. The script reads
+the logs with the read-only operations token, refuses a pair whose order is wrong, and works out the
+times, the violations, the edits and the median. It cannot check the trip's dates or group.
 
 ```sh
 node --conditions=react-server --env-file-if-exists=.env --import ./scripts/ts-resolve.mjs scripts/compare.mjs pairs.json > comparison.json
 ```
 
-4. Inspect the exported event fields and attach the reviewed file. The script keeps timestamps, validation codes, edits and cost fields. It rejects mismatched modes, repeated IDs, missing successful saves, order errors within a pair and changes of account or logged version. Check the actual trip inputs by hand. The script cannot verify that a human performed the tasks.
-5. Report seconds from `request.opened` to the first `plan.save` with status 200, violations blocked before Save, edits to agent drafts, fallback use and agent/manual time per pair. Average the fifth and sixth sorted ratios. The target is a median at or below 0.50. Explain an actual loss or the case with most rework using its trace, including what a person had to fix. Keep the measured result even if it misses the target.
+| Id  | Agent (s) | Manual (s) | Agent ÷ manual | Stops, agent / manual | Violations blocked, agent / manual | Edits to the agent's schedule |
+| --- | --------- | ---------- | -------------- | --------------------- | ---------------------------------- | ----------------------------- |
+| c01 |           |            |                |                       |                                    |                               |
+| c02 |           |            |                |                       |                                    |                               |
+| c03 |           |            |                |                       |                                    |                               |
+| c04 |           |            |                |                       |                                    |                               |
+| c05 |           |            |                |                       |                                    |                               |
+| c06 |           |            |                |                       |                                    |                               |
+| c07 |           |            |                |                       |                                    |                               |
+| c08 |           |            |                |                       |                                    |                               |
+| c09 |           |            |                |                       |                                    |                               |
+| c10 |           |            |                |                       |                                    |                               |
+
+**Median of agent ÷ manual:**
+
+**At most half?**
+
+## Where the agent lost
+
+## Raw event lines
