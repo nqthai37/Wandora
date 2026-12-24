@@ -176,3 +176,44 @@ describe("reporting a problem on a stop", () => {
     expect(JSON.stringify(reports)).not.toContain("handle");
   });
 });
+
+describe("shared revisions", () => {
+  const revise = async (user: string, end = "11:15") => {
+    const plan = (await store.getPlan(planId))!.plan;
+    return review(
+      store,
+      user,
+      {
+        action: "revise",
+        confirmed: true,
+        id: planId,
+        version: 2,
+        stops: plan.stops.map((s) => ({
+          ...s,
+          endsAt: "2026-12-14T" + end + ":00+07:00",
+        })),
+      },
+      async () => frozen,
+    );
+  };
+  it("limits changes to saved trips and their group", async () => {
+    await expect(revise("b")).rejects.toMatchObject({ status: 404 });
+    await save();
+    await expect(revise("stranger")).rejects.toMatchObject({ status: 404 });
+    await expect(revise("b", "08:30")).rejects.toMatchObject({ status: 422 });
+    await expect(revise("b")).resolves.toMatchObject({
+      plan: { version: 3, creatorId: "a", state: "saved" },
+    });
+  });
+  it("accepts only one writer per version", async () => {
+    await save();
+    const results = await Promise.allSettled([
+      revise("a"),
+      revise("b", "11:30"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { status: 409 },
+    });
+  });
+});

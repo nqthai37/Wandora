@@ -877,3 +877,14 @@ Part: `scripts/check-model-answered.mjs`, the eval job in `ci.yml` (`e275400`).
 
 [ci86]: https://github.com/nqthai37/Wandora/actions/runs/50028596289/job/154220180123
 [ci91]: https://github.com/nqthai37/Wandora/actions/runs/51282102707
+
+## PA#5 — Person B (Thái) with OpenAI Codex — 23 December 2026
+
+Thái requested review of Kiệt's work, a deployment check, a work plan and implementation of remaining product features. Codex inspected the merged baseline, the project brief and the division of work. Codex wrote the code, tests, measurement helper and draft notes on this branch. Human review remains pending.
+
+- **Changed** — Added shared saved-trip revisions with a version check inside the transaction, retained the original creator and reused validation. Tested two concurrent writers and an outsider. A conflict leaves the local edits visible for comparison.
+- **Changed** — Added Leaflet pins, private check-ins and wishlists, visitor-only reviews, moments, business promotions and moderation. Restricted privileged roles to deployment-configured IDs. Two local HTTP sessions verified check-in isolation, likes and denial of member promotions.
+- **Changed** — Matching sends catalog tags for consenting participants, validates score count and range, then checks consent again. Tests mock Gemini and include withdrawal during inference. Live scoring is unverified.
+- **Rejected** — A static health response could capture a build-time SHA. The route list showed a static route on the first successful build. Codex added request-time rendering and verified a dynamic route on rebuild. The old health test also caught the response change.
+- **Rejected** — Git ignore alone did not keep the private access file out of local build traces. Codex found its path in two Next.js file lists, excluded private files from tracing and Docker, then verified zero private references in rebuilt route manifests.
+- **Evidence limits** — An isolated [alert drill](docs/evidence/pa5-local-drill.jsonl) uses generated durations and a simulated clock. No live incident, webhook receipt or human timing result is claimed. The production run list was empty at the check. A saved production run is required for the model cost in [README](README.md). The operations token remains private.

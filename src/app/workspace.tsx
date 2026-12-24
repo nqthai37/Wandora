@@ -4,6 +4,8 @@ import type { Place } from "@/server/catalog";
 import type { Profile } from "@/server/accounts";
 import type { Plan } from "@/server/plans/types";
 import Planner from "./planner";
+import Community from "./community";
+import { PlaceCard, MyPlaces } from "./journal";
 import SavedTrips from "./saved-trips";
 import Image from "next/image";
 
@@ -109,7 +111,14 @@ export default function Workspace({ places }: { places: Place[] }) {
             <span>✳</span> Wandora
           </button>
           <div className="tabs">
-            {["Explore", "Plan a trip", "Group", "Saved"].map((name) => (
+            {[
+              "Explore",
+              "My places",
+              "Plan a trip",
+              "Group",
+              "Saved",
+              "Community",
+            ].map((name) => (
               <button
                 key={name}
                 aria-pressed={tab === name}
@@ -246,6 +255,11 @@ export default function Workspace({ places }: { places: Place[] }) {
                     {selected.address} ↗
                   </a>
                   <p>{selected.description}</p>
+                  <PlaceCard
+                    key={selected.id}
+                    place={selected}
+                    signedIn={!!account}
+                  />
                   <details>
                     <summary>Opening hours</summary>
                     {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
@@ -315,10 +329,21 @@ export default function Workspace({ places }: { places: Place[] }) {
               </button>
             </form>
           </section>
+        ) : tab === "My places" ? (
+          <MyPlaces
+            places={places}
+            open={(p) => {
+              select(p);
+              go("Explore");
+            }}
+          />
+        ) : tab === "Community" ? (
+          <Community places={places} />
         ) : tab === "Group" || !group ? (
           <section className="panel">
             <div className="row">
               <h2>{account.handle} · Groups</h2>
+              <small>Account ID · {account.user}</small>
               <button
                 className="plain"
                 onClick={() => {
@@ -457,7 +482,12 @@ export default function Workspace({ places }: { places: Place[] }) {
         ) : tab === "Saved" ? (
           <section className="panel">
             <h2>{group.name} · Saved trips</h2>
-            <SavedTrips plans={plans} places={places} />
+            <SavedTrips
+              plans={plans}
+              places={places}
+              members={account.members}
+              refresh={() => go("Saved")}
+            />
           </section>
         ) : (
           <Planner

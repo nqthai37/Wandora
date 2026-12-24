@@ -35,11 +35,25 @@ const TABLES = `
   );
   CREATE UNIQUE INDEX IF NOT EXISTS alerts_open
     ON alerts (name) WHERE resolved_at IS NULL;
+CREATE TABLE IF NOT EXISTS personal_places (
+ uid TEXT NOT NULL, place TEXT NOT NULL, wish INTEGER NOT NULL DEFAULT 0,
+ visited TEXT, stars INTEGER CHECK (stars BETWEEN 1 AND 5), note TEXT,
+ PRIMARY KEY(uid,place), CHECK(stars IS NULL OR visited IS NOT NULL)
+);
+CREATE TABLE IF NOT EXISTS posts(id TEXT PRIMARY KEY, author TEXT NOT NULL, place TEXT NOT NULL, message TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS hearts(post TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(post,uid));
+CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY, post TEXT NOT NULL, author TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS companions(uid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS blocks(uid TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(uid,target));
+CREATE TABLE IF NOT EXISTS safety_reports(id TEXT PRIMARY KEY, reporter TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS reports (
     id TEXT PRIMARY KEY, run_id TEXT NOT NULL, place_id TEXT NOT NULL,
     starts_at TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL,
     reporter TEXT NOT NULL, created_at TEXT NOT NULL,
     UNIQUE (run_id, place_id, starts_at, reason, reporter)
+  );
+  CREATE TABLE IF NOT EXISTS forecasts (
+    id TEXT PRIMARY KEY, at TEXT NOT NULL, hours TEXT NOT NULL
   );
 `;
 
@@ -203,7 +217,21 @@ export class SupabasePlanStore implements AppStore {
     });
     const store = new SupabasePlanStore(pool, pool);
     try {
-      await store.exec(TABLES);
+      // The server owns the tables. Browser clients use the authenticated
+      // routes, never direct Supabase Data API grants on personal records.
+      await store.exec(
+        TABLES +
+          `
+        ALTER TABLE personal_places ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE posts ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE hearts ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE companions ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE blocks ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE safety_reports ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE forecasts ENABLE ROW LEVEL SECURITY;
+      `,
+      );
       await store.exec(`
         ALTER TABLE plans ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
         ALTER TABLE plans ADD COLUMN IF NOT EXISTS group_id TEXT;

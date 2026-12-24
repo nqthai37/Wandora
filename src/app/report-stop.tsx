@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Report } from "@/server/reports";
 import { api } from "./client-api";
+import { reportsOn } from "./stop-reports";
 
 export const REASONS: Record<string, string> = {
   closed: "It was closed",
@@ -28,21 +29,14 @@ export default function ReportStop({
   const [message, setMessage] = useState("");
   return (
     <>
-      {reports
-        .filter(
-          (r) =>
-            r.runId === planId &&
-            r.placeId === placeId &&
-            r.startsAt === startsAt,
-        )
-        .map((r) => (
-          <p key={r.id}>
-            <small>
-              Reported by {r.by}: {REASONS[r.reason]}
-              {r.note && " · " + r.note}
-            </small>
-          </p>
-        ))}
+      {reportsOn(reports, planId, { placeId, startsAt }).map((r) => (
+        <p key={r.id}>
+          <small>
+            Reported by {r.by}: {REASONS[r.reason]}
+            {r.note && " · " + r.note}
+          </small>
+        </p>
+      ))}
       <details>
         <summary>Report a problem</summary>
         <form

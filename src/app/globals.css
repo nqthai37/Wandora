@@ -290,16 +290,44 @@ article {
   overflow: auto;
   width: min(100%, 680px);
 }
-article img {
+article > img {
   width: 100%;
   object-fit: cover;
   border-radius: 15px;
 }
 .close {
+  z-index: 1;
   float: right;
   position: sticky;
   top: 0;
   margin: 8px;
+}
+.place-map {
+  height: clamp(220px, 35vh, 390px);
+  isolation: isolate;
+  border-radius: 16px;
+  margin: 16px 0;
+}
+.place-map img {
+  border-radius: 0;
+}
+.social {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.social select,
+.social input {
+  max-width: 100%;
+  min-width: 0;
+}
+.social input {
+  flex: 1 1 12rem;
+}
+.social .stop {
+  margin-top: 1.5rem;
 }
 .stop {
   border-top: 1px solid var(--line);
