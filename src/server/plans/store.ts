@@ -229,6 +229,7 @@ export class SupabasePlanStore implements AppStore {
         ALTER TABLE companions ENABLE ROW LEVEL SECURITY;
         ALTER TABLE blocks ENABLE ROW LEVEL SECURITY;
         ALTER TABLE safety_reports ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE forecasts ENABLE ROW LEVEL SECURITY;
       `,
       );
       await store.exec(`
