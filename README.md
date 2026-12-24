@@ -7,7 +7,7 @@ CSC13114 Advanced Web Application Development, class 23KTPM1.
 
 [Release notes and live checks](PA5.md) cover Render, the database, demonstration roles, and [operations](https://wandora-pa3.onrender.com/ops). Set the optional business and admin UUID lists from the Group page as described there. Leaflet displays OpenStreetMap tiles on place details and the private visited map.
 
-The configured model is `gemini-3.5-flash-lite`. For a PA#5 web plan, sum `model.call.costUsd` for the saved run through its first successful Save. The configured rates are USD 0.30 per million input tokens and USD 2.50 per million output tokens including thinking. Missing prices remain unknown. The earlier CLI average below is historical. The first production check yielded no saved PA#5 trace to price.
+The configured model is `gemini-3.5-flash-lite`. For a PA#5 web plan, sum `model.call.costUsd` for the saved run through its first successful Save. The configured rates are USD 0.30 per million input tokens and USD 2.50 per million output tokens including thinking. Missing prices remain unknown. The earlier CLI average below is historical. Ten saved production plans cost USD 0.021 each on average on 24 December 2026; the [AI-LOG](AI-LOG.md) gives the limits of this number.
 
 ## Setup
 
