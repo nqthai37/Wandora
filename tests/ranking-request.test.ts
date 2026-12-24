@@ -22,7 +22,11 @@ vi.mock("@google/genai", async (original) => ({
         };
         const rows = places.map(({ id }) => ({
           id,
-          ratings: [{ member: "m1", score: 8, reason: "Fits." }],
+          ratings: ["m1", "m2"].map((member) => ({
+            member,
+            score: 8,
+            reason: "Fits.",
+          })),
         }));
         delete (rows[2].ratings[0] as { reason?: string }).reason;
         return { text: JSON.stringify({ frame: "Morning.", places: rows }) };
@@ -41,14 +45,18 @@ beforeEach(async () => {
   sdk.options.length = sdk.requests.length = 0;
   store = new PlanStore(":memory:");
   await setup(store);
-  store.database
-    .prepare("INSERT INTO users(id,handle) VALUES (?,?)")
-    .run("alice", "alice");
-  await changeGroup(store, "alice", {
-    action: "create",
-    name: "Trip",
-    amount: 1000000,
-  });
+  for (const id of ["alice", "bob"])
+    store.database
+      .prepare("INSERT INTO users(id,handle) VALUES (?,?)")
+      .run(id, id);
+  const group = (
+    await changeGroup(store, "alice", {
+      action: "create",
+      name: "Trip",
+      amount: 1000000,
+    })
+  ).group!;
+  await changeGroup(store, "bob", { action: "join", invite: group.invite });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,28 +75,28 @@ it("tells Gemini the exact shape: every place, every member, no field left out",
   const ids = JSON.parse(
     (sdk.requests[0] as unknown as { contents: string }).contents,
   ).places.map((p: { id: string }) => p.id);
-  expect(sdk.requests[0].config.responseJsonSchema).toMatchObject({
-    required: ["frame", "places"],
-    properties: {
-      places: {
-        minItems: ids.length,
-        maxItems: ids.length,
-        items: {
-          required: ["id", "ratings"],
-          properties: {
-            id: { enum: ids },
-            ratings: {
-              minItems: 1,
-              maxItems: 1,
-              items: {
-                required: ["member", "score", "reason"],
-                properties: { member: { enum: ["m1"] } },
-              },
-            },
-          },
-        },
-      },
-    },
+  const schema = sdk.requests[0].config.responseJsonSchema as {
+    required: string[];
+    $defs: { ratings: object };
+    properties: { places: { prefixItems: object[] } };
+  };
+  expect(schema.required).toEqual(["frame", "places"]);
+  // One entry per place, in order, so that none can be named twice.
+  expect(schema.properties.places).toMatchObject({
+    minItems: ids.length,
+    maxItems: ids.length,
+    prefixItems: ids.map((id: string) => ({
+      required: ["id", "ratings"],
+      properties: { id: { enum: [id] }, ratings: { $ref: "#/$defs/ratings" } },
+    })),
+  });
+  expect(schema.$defs.ratings).toMatchObject({
+    minItems: 2,
+    maxItems: 2,
+    prefixItems: ["m1", "m2"].map((member) => ({
+      required: ["member", "score", "reason"],
+      properties: { member: { enum: [member] } },
+    })),
   });
 });
 

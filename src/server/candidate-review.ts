@@ -54,29 +54,42 @@ export async function generateRanking(
 }
 
 /**
- * The exact shape of the answer. Without it, Gemini sometimes sent broken JSON
- * or incomplete scores, and code had to choose the places.
+ * The exact shape of the answer: one entry per place and member, in order.
+ * Without it, Gemini sometimes sent broken JSON or skipped a member, and code
+ * had to choose the places.
  */
 function scoresSchema(places: string[], members: string[]) {
-  const list = (length: number, properties: Record<string, object>) => ({
-    type: "array",
-    minItems: length,
-    maxItems: length,
-    items: { type: "object", properties, required: Object.keys(properties) },
-  });
-  return {
+  const record = (properties: Record<string, object>) => ({
     type: "object",
-    required: ["frame", "places"],
-    properties: {
+    properties,
+    required: Object.keys(properties),
+  });
+  const list = (entries: object[]) => ({
+    type: "array",
+    prefixItems: entries,
+    minItems: entries.length,
+    maxItems: entries.length,
+  });
+  const only = (id: string) => ({ type: "string", enum: [id] });
+  return {
+    ...record({
       frame: { type: "string" },
-      places: list(places.length, {
-        id: { type: "string", enum: places },
-        ratings: list(members.length, {
-          member: { type: "string", enum: members },
-          score: { type: "number", minimum: 0, maximum: 10 },
-          reason: { type: "string" },
-        }),
-      }),
+      places: list(
+        places.map((id) =>
+          record({ id: only(id), ratings: { $ref: "#/$defs/ratings" } }),
+        ),
+      ),
+    }),
+    $defs: {
+      ratings: list(
+        members.map((id) =>
+          record({
+            member: only(id),
+            score: { type: "number", minimum: 0, maximum: 10 },
+            reason: { type: "string" },
+          }),
+        ),
+      ),
     },
   };
 }
