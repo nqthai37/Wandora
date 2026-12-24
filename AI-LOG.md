@@ -964,3 +964,9 @@ Part: `docs/manual-vs-agent.md`, `src/server/comparison.ts`.
   swapped instead of repeating three.
 - **Changed:** Person B's script refused runs of two versions. It now lists the versions, because a fix
   was deployed between the runs. The document says which run used which.
+
+### Change of a key — 24 December 2026
+
+- Before 19:43 (GMT+7) the team replaced the secret `GEMINI_API_KEY` of GitHub Actions with a key from
+  another Google project. This closes follow-up 6 of the post-mortem. The key of the website was not
+  changed. Claude did not see either key and records this as the team reported it.

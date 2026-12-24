@@ -53,4 +53,5 @@ If a log shows `weather-unavailable` for outdoor stops, open the repository's Ac
 - [Paired comparison](docs/manual-vs-agent.md) — 20 timed runs. The agent missed the target: in the median it took 1.58 times as long as the person.
 - [Quota incident](docs/postmortem/2026-12-17-gemini-daily-quota.md) — timeline, evidence and follow-up owners.
 - [AI assistance](AI-LOG.md) · [Assessment](SELF_ASSESSMENT_REPORT.md).
-- Pending release evidence includes the final live SHA and a walkthrough recorded after tagging.
+- [Video walkthrough](https://drive.google.com/drive/folders/1yXiEcAlJ-D2_pNsTNyt8qsm8nK1vPxAp?usp=sharing) of the version tagged `pa5`. It is recorded after the tag, so the folder was made first.
+- The tagged commit is the one that [health](https://wandora-pa3.onrender.com/api/health) shows.
