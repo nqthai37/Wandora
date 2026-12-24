@@ -115,15 +115,15 @@ gone" there was no signal.
 
 ## 7. Follow-up
 
-| #   | Action                                                                                                            | Owner    | Status                                                                              |
-| --- | ----------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
-| 1   | The web planner falls back to code and says so                                                                    | 23127078 | Done, `ba08bb0`                                                                     |
-| 2   | **Detection:** log every model error and fallback, and alert when plans stop coming from the model                | 23127078 | Done, `a5f84f2` and `b4357b0`; not yet fired on the live site                       |
-| 3   | A daily cap on model spending, after which code plans instead of the model                                        | 23127078 | Done, `b4357b0`                                                                     |
-| 4   | **Detection:** fail the eval job when a request meets the daily limit, or when code makes more than half of a set | 23127078 | Done, `scripts/check-model-answered.mjs`, the step "The model answered" in `ci.yml` |
-| 5   | Open few pull requests and do not push small changes to an open one, until a run costs less                       | Both     | In use for PA#5                                                                     |
-| 6   | Use one Google project for CI and another for the website, so that CI cannot use up the site's quota              | 23127116 | Open                                                                                |
-| 7   | Write each change of a key or secret in the AI-LOG, with its time                                                 | Both     | Open                                                                                |
+| #   | Action                                                                                                            | Owner    | Status                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | The web planner falls back to code and says so                                                                    | 23127078 | Done, `ba08bb0`                                                                                       |
+| 2   | **Detection:** log every model error and fallback, and alert when plans stop coming from the model                | 23127078 | Done, `a5f84f2` and `b4357b0`; [fired on the live site](../evidence/pa5-live-alert.md) on 24 December |
+| 3   | A daily cap on model spending, after which code plans instead of the model                                        | 23127078 | Done, `b4357b0`                                                                                       |
+| 4   | **Detection:** fail the eval job when a request meets the daily limit, or when code makes more than half of a set | 23127078 | Done, `scripts/check-model-answered.mjs`, the step "The model answered" in `ci.yml`                   |
+| 5   | Open few pull requests and do not push small changes to an open one, until a run costs less                       | Both     | In use for PA#5                                                                                       |
+| 6   | Use one Google project for CI and another for the website, so that CI cannot use up the site's quota              | 23127116 | Open                                                                                                  |
+| 7   | Write each change of a key or secret in the AI-LOG, with its time                                                 | Both     | Open                                                                                                  |
 
 [77]: https://github.com/nqthai37/Wandora/actions/runs/49988387252/job/154085816749
 [78]: https://github.com/nqthai37/Wandora/actions/runs/49988427409/job/154085952430
