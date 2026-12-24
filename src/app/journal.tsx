@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import type { Place } from "@/server/catalog";
 import type { Journal } from "@/server/journal";
 import { api } from "./client-api";
+import ReviewForm from "./review-form";
 
 function MapView({ points }: { points: Place[] }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -115,41 +116,13 @@ export function PlaceCard({
               </button>
             )}
           </div>
-          {entry?.visited && (
-            <form
-              className="choices"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                void update({
-                  action: "review",
-                  place: place.id,
-                  stars: Number(f.get("stars")),
-                  note: f.get("note"),
-                });
-              }}
-            >
-              <label>
-                Stars{" "}
-                <select name="stars" defaultValue={entry.stars ?? 5}>
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-              <input
-                name="note"
-                required
-                maxLength={500}
-                aria-label="Public review"
-                placeholder="Share a public review"
-                defaultValue={entry.note ?? ""}
-              />
-              <button disabled={busy}>
-                {entry.stars ? "Update review" : "Publish review"}
-              </button>
-            </form>
-          )}
+          <ReviewForm
+            entry={entry}
+            busy={busy}
+            submit={(stars, note) =>
+              update({ action: "review", place: place.id, stars, note })
+            }
+          />
           {data.reviews
             .filter((r) => r.place === place.id)
             .map((r) => (
