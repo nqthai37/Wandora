@@ -104,7 +104,14 @@ export async function connect(
               usage = v;
             }),
           () => usage,
-        );
+        ).catch((error) => {
+          // The log keeps the model's own error, such as its daily limit.
+          if (error instanceof RequestError) throw error;
+          throw new RequestError(
+            "Gemini did not answer. Try again later.",
+            502,
+          );
+        });
         const values =
           data && typeof data === "object" && "scores" in data
             ? data.scores

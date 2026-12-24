@@ -101,3 +101,15 @@ it("discards malformed scores and rechecks consent after inference", async () =>
   });
   expect(result.matches).toEqual([]);
 });
+it("says so when Gemini does not answer a match", async () => {
+  await join("alice");
+  await join("bob");
+  await expect(
+    connect(db, "alice", { action: "match" }, async () => {
+      throw new Error("429 RESOURCE_EXHAUSTED");
+    }),
+  ).rejects.toMatchObject({
+    status: 502,
+    message: "Gemini did not answer. Try again later.",
+  });
+});
