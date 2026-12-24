@@ -40,3 +40,9 @@ it("refuses missing saves, wrong order and duplicated measurements", () => {
   repeated[2].agent = repeated[0].agent;
   expect(() => compare(repeated)).toThrow();
 });
+it("lists every version that the runs used", () => {
+  const rows = fixture();
+  expect(compare(rows).versions).toEqual(["example"]);
+  for (const line of rows[9].agent) line.version = "fixed";
+  expect(compare(rows).versions).toEqual(["example", "fixed"]);
+});

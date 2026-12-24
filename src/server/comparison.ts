@@ -60,12 +60,12 @@ export function compare(
       throw new Error("Check alternation or overlap for " + r.id);
     return { id: r.id, manual, agent, ratio: agent.seconds / manual.seconds };
   });
-  if (people.size !== 1 || versions.size !== 1)
-    throw new Error("Check actor and deployment across runs.");
+  if (people.size !== 1) throw new Error("Check actor across runs.");
   const sorted = pairs.map((p) => p.ratio).sort((a, b) => a - b);
   const median = (sorted[4] + sorted[5]) / 2;
   return {
-    version: [...versions][0],
+    // More than one means that a deploy fell between the runs: say so.
+    versions: [...versions],
     pairs,
     median,
     meetsTarget: median <= 0.5,
